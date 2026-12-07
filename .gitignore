@@ -1,0 +1,6 @@
+node_modules/
+/apps/web/dist/
+/evidence/receipts/*
+!/evidence/receipts/.gitignore
+.env
+.env.*
