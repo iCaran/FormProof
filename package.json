@@ -1,0 +1,27 @@
+{
+  "name": "formproof",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/core", "packages/kernel", "apps/web", "apps/cli"],
+  "engines": {"node": ">=24 <25", "npm": ">=11 <12"},
+  "packageManager": "npm@11.13.0",
+  "scripts": {
+    "gate:fast": "node scripts/gate.mjs fast",
+    "gate": "node scripts/gate.mjs full",
+    "lint": "node scripts/no-cheat.mjs",
+    "no-cheat": "node scripts/no-cheat.mjs",
+    "typecheck": "tsc --project tsconfig.json",
+    "test": "node scripts/test.mjs unit",
+    "test:property": "node scripts/test.mjs property",
+    "test:differential": "node scripts/test.mjs differential",
+    "test:e2e": "node scripts/test.mjs e2e",
+    "build:web": "node scripts/build-web.mjs",
+    "budget": "node scripts/bundle-budget.mjs",
+    "hooks:install": "node scripts/commit-msg.mjs --install"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.0",
+    "typescript": "5.9.3"
+  }
+}

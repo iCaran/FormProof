@@ -1,0 +1,9 @@
+{
+  "name": "@formproof/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "formproof": "./src/cli.mjs"
+  }
+}
