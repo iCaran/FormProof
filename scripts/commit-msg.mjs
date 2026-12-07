@@ -3,9 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { root } from './files.mjs';
 
+const codexTrailers = ['Codex-Model', 'Codex-Effort', 'Codex-Surface'];
+const provenanceToken = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/i;
+const placeholder = /^(?:none|unknown|unspecified|unset|na|null|undefined|tbd|placeholder)$/i;
 const validators = {
-  task: /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*\d$/,
-  stage: /^[A-Z][A-Za-z]*(?:[ -][A-Za-z]+)*$/,
+  Task: /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*\d[a-z]*$/,
+  Stage: /^[A-Z][A-Za-z]*(?:[ -][A-Za-z]+)*$/,
+  'Codex-Session': /\S/,
 };
 
 function git(args, input) {
@@ -23,13 +27,31 @@ export function validateTrailers(message) {
     values.push(line.slice(delimiter + 1).trim());
     trailers.set(key, values);
   }
-  return Object.entries(validators).flatMap(([key, pattern]) => {
-    const values = trailers.get(key);
-    const label = key[0].toUpperCase() + key.slice(1);
+  const findings = Object.entries(validators).flatMap(([label, pattern]) => {
+    const values = trailers.get(label.toLowerCase());
+    if (label === 'Codex-Session' && !values) return [];
     return values?.length === 1 && pattern.test(values[0])
       ? []
       : [`Commit message requires exactly one valid ${label} trailer (see AGENTS.md).`];
   });
+  const provenance = [];
+  for (const label of codexTrailers) {
+    const values = trailers.get(label.toLowerCase());
+    const value = values?.[0];
+    if (values?.length !== 1 ||
+      (value !== 'none' && (!provenanceToken.test(value) || placeholder.test(value)))) {
+      findings.push(`Commit message requires exactly one valid ${label} trailer (see AGENTS.md).`);
+    } else {
+      provenance.push(value);
+    }
+  }
+  if (provenance.length === codexTrailers.length) {
+    const humanValues = provenance.filter((value) => value === 'none');
+    if (humanValues.length > 0 && humanValues.length < codexTrailers.length) {
+      findings.push('Use prompt-supplied values for all Codex provenance trailers or use none for all three for a human commit.');
+    }
+  }
+  return findings;
 }
 
 function requireValid(message, description = 'commit-msg') {
@@ -49,7 +71,9 @@ function checkRange(base, head) {
   }
   const commits = git(['rev-list', `${base}..${head}`]).trim().split(/\r?\n/).filter(Boolean);
   if (!commits.length) throw new Error('No commits found in PR range.');
-  for (const sha of commits) requireValid(git(['show', '-s', '--format=%B', sha]), sha);
+  for (const sha of commits) {
+    requireValid(git(['show', '-s', '--format=%B', sha]), sha);
+  }
   console.log(`commit-msg: checked ${commits.length} commit(s)`);
 }
 

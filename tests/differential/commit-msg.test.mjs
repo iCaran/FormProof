@@ -14,7 +14,10 @@ test('trailer block detection agrees with Git trailer formatting', () => {
     'Change\n\nStage: Plan\n',
     'Change\n\nTask: A1\nStage: Plan\nSigned-off-by: Example\n',
     'Change\n\nTask: A1\nStage: Plan\n\nMore prose\n',
+    'Change\n\nTask: A1b\nStage: Plan\nCodex-Model: gpt-6.2-sol\nCodex-Effort: medium\nCodex-Surface: app\n',
+    'Change\n\nTask: A1b\nStage: Plan\nCodex-Model: none\nCodex-Effort: none\nCodex-Surface: none\n',
   ];
+  const required = ['Task', 'Stage', 'Codex-Model', 'Codex-Effort', 'Codex-Surface'];
   const cwd = mkdtempSync(join(tmpdir(), 'formproof-trailers-'));
   const git = (args, input) => execFileSync('git', args, { cwd, input, encoding: 'utf8' }).trim();
   try {
@@ -26,10 +29,10 @@ test('trailer block detection agrees with Git trailer formatting', () => {
         'commit-tree', tree, '-F', '-',
       ], message);
       const native = git(['show', '-s', '--format=%(trailers:only,unfold)', commit]);
-      const keys = Array.from(native.matchAll(/^(Task|Stage): /gm), (match) => match[1]);
+      const keys = Array.from(native.matchAll(/^([\w-]+): /gm), (match) => match[1]);
       const errors = validateTrailers(message);
-      assert.deepEqual(errors.map((error) => /valid (\w+) trailer/.exec(error)[1]),
-        ['Task', 'Stage'].filter((key) => !keys.includes(key)));
+      assert.deepEqual(errors.map((error) => /valid ([\w-]+) trailer/.exec(error)[1]),
+        required.filter((key) => !keys.includes(key)));
     }
   } finally {
     rmSync(cwd, { recursive: true, force: true });

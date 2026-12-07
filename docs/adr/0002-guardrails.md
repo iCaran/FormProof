@@ -12,4 +12,4 @@ Record one receipt per task per invocation with atomic replacement. A failing co
 
 Budget the complete static web build at 32 KiB gzip, measured across separately compressed assets in a fresh output directory. Revisit the ceiling when there is a measured verifier bundle. A per-entry budget would risk omitting additional delivered assets.
 
-Use a Git-interpreted trailer block and check the PR's commit range in CI. The initial trailer names and value formats appear in AGENTS.md.
+Use a Git-interpreted trailer block and check every commit in the PR range in CI. The local hook and CI apply the same rules from AGENTS.md. The three Codex provenance fields must have prompt-supplied values for Codex commits or all use `none` for human commits. The checker validates the declared values. Git author information alone cannot establish who produced the change.
