@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root } from './files.mjs';
 
-function run(executable, args) {
-  execFileSync(executable, args, { cwd: root, stdio: 'inherit', timeout: 240_000 });
+function run(executable, args, timeout = 240_000) {
+  execFileSync(executable, args, { cwd: root, stdio: 'inherit', timeout });
 }
 
 async function scanSecrets() {
@@ -41,11 +41,12 @@ async function scanSecrets() {
 try {
   switch (process.argv[2]) {
     case 'gate':
-      // Drop back to the Actions runner's UID and GID inside an empty network namespace.
+      // Stryker's runner uses loopback IPC inside the otherwise isolated namespace.
       run('sudo', [
-        '--', 'unshare', '--net', '--setgid', String(process.getgid()), '--setuid',
-        String(process.getuid()), '--', process.execPath, 'scripts/gate.mjs', 'full', '--task', 'A1',
-      ]);
+        '--', 'unshare', '--net', '--', 'sh', '-c',
+        'ip link set lo up && exec setpriv --reuid "$1" --regid "$2" --clear-groups -- "$3" scripts/gate.mjs full --task A1',
+        'formproof-gate', String(process.getuid()), String(process.getgid()), process.execPath,
+      ], 33 * 60_000);
       break;
     case 'secrets':
       await scanSecrets();

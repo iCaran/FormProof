@@ -1,0 +1,50 @@
+name: FormProof CLI
+
+on:
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sample-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - workbook: apps/web/src/scholarship-revised.xlsx
+            outcome: success
+          - workbook: tests/fixtures/scholarship.xlsx
+            outcome: failure
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: policy
+        continue-on-error: ${{ matrix.outcome == 'failure' }}
+        with:
+          workbook: ${{ matrix.workbook }}
+          rule: When age >= 18 then followup must be visible
+      - name: Require the expected Action outcome
+        if: ${{ !cancelled() && steps.policy.outcome != matrix.outcome }}
+        run: exit 1
+      - name: Confirm the failure was a counterexample
+        if: ${{ matrix.outcome == 'failure' }}
+        shell: pwsh
+        env:
+          SAMPLE_WORKBOOK: ${{ matrix.workbook }}
+        run: |
+          node apps/cli/dist/formproof.mjs prove $env:SAMPLE_WORKBOOK --rule 'When age >= 18 then followup must be visible'
+          if ($LASTEXITCODE -ne 1) { throw 'Expected a replayed counterexample (exit 1).' }
+          exit 0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ matrix.outcome == 'success' }}
+        with:
+          name: formproof-cli
+          path: apps/cli/dist/formproof.mjs
+          if-no-files-found: error

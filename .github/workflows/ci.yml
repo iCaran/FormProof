@@ -3,15 +3,21 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+concurrency:
+  group: formproof-ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   verify:
     name: FormProof CI
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     defaults:
       run:
         shell: pwsh
@@ -24,6 +30,16 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - name: Read current PR approval labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          $pr = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR_NUMBER" --jq '{pull_request: {base: .base, head: .head, labels: .labels}}'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the current pull request.' }
+          Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'formproof-pr.json') -Value $pr -Encoding utf8
+      - name: Check locked acceptance test approval
+        run: node scripts/check-locked-tests.mjs (Join-Path $env:RUNNER_TEMP 'formproof-pr.json')
       - name: Validate trailers for every PR commit
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -39,4 +55,8 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: formproof-gate-receipt
-          path: evidence/receipts/A1.json
+          path: |
+            evidence/receipts/A1.json
+            evidence/receipts/mutation/
+            evidence/receipts/browser/
+            evidence/kernel-failures/

@@ -1,0 +1,6 @@
+/tests/locked/ @iCaran
+/.github/CODEOWNERS @iCaran
+/.github/workflows/ @iCaran
+/scripts/check-locked-tests.mjs @iCaran
+/scripts/commit-msg.mjs @iCaran
+/scripts/files.mjs @iCaran

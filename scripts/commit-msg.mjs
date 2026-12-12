@@ -16,8 +16,7 @@ function git(args, input) {
   return execFileSync('git', args, { cwd: root, input, encoding: 'utf8' });
 }
 
-export function validateTrailers(message) {
-  const block = git(['interpret-trailers', '--parse', '--no-divider'], message);
+export function readTrailerBlock(block) {
   const trailers = new Map();
   for (const line of block.trimEnd().split(/\r?\n/)) {
     const delimiter = line.indexOf(':');
@@ -27,6 +26,16 @@ export function validateTrailers(message) {
     values.push(line.slice(delimiter + 1).trim());
     trailers.set(key, values);
   }
+  return trailers;
+}
+
+export function validTrailerValue(label, value) {
+  return typeof value === 'string' && (validators[label]?.test(value) ??
+    (value === 'none' || (provenanceToken.test(value) && !placeholder.test(value))));
+}
+
+export function validateTrailers(message) {
+  const trailers = readTrailerBlock(git(['interpret-trailers', '--parse', '--no-divider'], message));
   const findings = Object.entries(validators).flatMap(([label, pattern]) => {
     const values = trailers.get(label.toLowerCase());
     if (label === 'Codex-Session' && !values) return [];
@@ -39,7 +48,7 @@ export function validateTrailers(message) {
     const values = trailers.get(label.toLowerCase());
     const value = values?.[0];
     if (values?.length !== 1 ||
-      (value !== 'none' && (!provenanceToken.test(value) || placeholder.test(value)))) {
+      !validTrailerValue(label, value)) {
       findings.push(`Commit message requires exactly one valid ${label} trailer (see AGENTS.md).`);
     } else {
       provenance.push(value);

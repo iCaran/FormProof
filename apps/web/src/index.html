@@ -3,13 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <title>FormProof</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
 </head>
 <body>
+  <header class="masthead"><div class="wrap"><span class="brand"><span aria-hidden="true">◇</span> FormProof</span><button id="theme" aria-pressed="false">Dark mode</button></div></header>
   <main>
-    <h1>FormProof</h1>
-    <p>A browser-based verifier for XLSForm conditional logic.</p>
+    <h1>Counterexample Lab</h1>
+    <p class="intro">Check who your XLSForm shows or hides a question for.</p>
+    <section class="workbook" aria-label="Workbook">
+      <div class="file-info"><span class="file-icon" aria-hidden="true">▤</span><div><strong id="file-name">No workbook open</strong><small>Local session · clears on refresh</small></div></div>
+      <div class="actions"><button id="upload">Upload XLSX</button><input id="file" type="file" accept=".xlsx" hidden><button class="primary" id="demo">Run scholarship demo <span aria-hidden="true">↗</span></button>
+        <details id="samples"><summary>Other demos</summary><div><button>Youth transit</button><button>Library membership</button><button>AI-written clinic intake</button><button>AI-written event signup</button></div></details>
+      </div>
+    </section>
+    <aside class="scope" aria-label="Verification scope"><strong>Scope</strong><span id="scope"></span><button id="issues" hidden>Show exclusions</button></aside>
+    <section class="policy" aria-labelledby="policy-title"><h2 id="policy-title">Visibility policy</h2><div class="rule-row">
+      <input id="rule" aria-labelledby="policy-title" placeholder="When age &gt;= 18 then followup must be visible" autocomplete="off" spellcheck="false" disabled>
+      <button class="primary" id="check" disabled>Confirm &amp; check</button><button id="cancel" disabled>Cancel</button>
+    </div></section>
+    <nav class="tabs" aria-label="Workspace panes"><button aria-pressed="true" aria-controls="findings-pane">Findings</button><button aria-pressed="false" aria-controls="outline-pane">Outline</button><button aria-pressed="false" aria-controls="graph-pane">Logic graph</button></nav>
+    <div class="workspace" data-pane="findings-pane">
+      <section id="findings-pane" class="panel" aria-labelledby="findings-title"><h2 id="findings-title">Findings</h2><div id="status" role="status"></div><div id="finding"></div></section>
+      <section id="outline-pane" class="panel" aria-labelledby="outline-title"><h2 id="outline-title">Form outline</h2><div id="outline"></div></section>
+      <section id="graph-pane" class="panel" aria-labelledby="graph-title"><h2 id="graph-title">Logic graph</h2><div id="graph"></div></section>
+    </div>
+    <footer>FormProof checks the confirmed policy within the workbook’s supported logic.</footer>
+    <dialog aria-labelledby="dialog-title"><div class="dialog-head"><h2 id="dialog-title"></h2><button id="close">Close</button></div><div id="dialog-body"></div></dialog>
   </main>
 </body>
 </html>

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
-const excluded = new Set(['.git', 'node_modules', 'apps/web/dist', 'evidence/receipts']);
+const excluded = new Set(['.git', '.stryker-tmp', 'node_modules', 'apps/web/dist', 'apps/cli/dist', 'evidence/receipts']);
 
 export function filesUnder(directory, base = root) {
   const paths = [];

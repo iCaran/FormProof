@@ -3,8 +3,16 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/core", "packages/kernel", "apps/web", "apps/cli"],
-  "engines": {"node": ">=24 <25", "npm": ">=11 <12"},
+  "workspaces": [
+    "packages/core",
+    "packages/kernel",
+    "apps/web",
+    "apps/cli"
+  ],
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11 <12"
+  },
   "packageManager": "npm@11.13.0",
   "scripts": {
     "gate:fast": "node scripts/gate.mjs fast",
@@ -14,14 +22,25 @@
     "typecheck": "tsc --project tsconfig.json",
     "test": "node scripts/test.mjs unit",
     "test:property": "node scripts/test.mjs property",
+    "test:kernel": "node packages/kernel/src/campaign.ts",
     "test:differential": "node scripts/test.mjs differential",
     "test:e2e": "node scripts/test.mjs e2e",
+    "mutate": "node scripts/mutate.mjs",
     "build:web": "node scripts/build-web.mjs",
+    "build:cli": "node scripts/build-cli.mjs",
     "budget": "node scripts/bundle-budget.mjs",
+    "evidence:build": "node scripts/evidence-build.mjs",
     "hooks:install": "node scripts/commit-msg.mjs --install"
   },
   "devDependencies": {
+    "@stryker-mutator/api": "10.1.1",
+    "@stryker-mutator/core": "10.1.1",
     "@types/node": "24.10.0",
+    "axe-core": "4.11.1",
+    "esbuild": "0.27.3",
+    "fast-check": "4.11.0",
+    "playwright-core": "1.66.0",
+    "saxes": "6.0.0",
     "typescript": "5.9.3"
   }
 }
