@@ -44,14 +44,14 @@ try {
       // Drop back to the Actions runner's UID and GID inside an empty network namespace.
       run('sudo', [
         '--', 'unshare', '--net', '--setgid', String(process.getgid()), '--setuid',
-        String(process.getuid()), '--', process.execPath, 'scripts/gate.mjs', 'full', '--task', 'A1',
+        String(process.getuid()), '--', process.execPath, 'scripts/gate.mjs', 'full', '--task', process.argv[3] ?? 'A1',
       ]);
       break;
     case 'secrets':
       await scanSecrets();
       break;
     default:
-      throw new Error('Usage: node scripts/ci.mjs <gate|secrets>');
+      throw new Error('Usage: node scripts/ci.mjs <gate [task]|secrets>');
   }
 } catch (error) {
   console.error(error.message);
