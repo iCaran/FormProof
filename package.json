@@ -21,6 +21,7 @@
     "hooks:install": "node scripts/commit-msg.mjs --install"
   },
   "devDependencies": {
+    "@playwright/test": "1.61.1",
     "@types/node": "24.10.0",
     "typescript": "5.9.3"
   }

@@ -3,13 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
-  <title>FormProof</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; base-uri 'none'">
+  <title>FormProof · Scholarship demo</title>
+  <link rel="stylesheet" href="./apps/web/src/style.css">
+  <script type="module" src="./apps/web/src/main.mjs"></script>
 </head>
 <body>
   <main>
     <h1>FormProof</h1>
-    <p>A browser-based verifier for XLSForm conditional logic.</p>
+    <section aria-labelledby="scholarship">
+      <h2 id="scholarship">Scholarship eligibility</h2>
+      <p id="rule"></p>
+      <p id="form"></p>
+      <div id="result" role="status"></div>
+      <noscript>Enable JavaScript to check the built-in form.</noscript>
+    </section>
   </main>
 </body>
 </html>

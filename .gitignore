@@ -4,3 +4,4 @@ node_modules/
 !/evidence/receipts/.gitignore
 .env
 .env.*
+/test-results/

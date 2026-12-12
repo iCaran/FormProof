@@ -2,5 +2,8 @@
   "name": "@formproof/web",
   "version": "0.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "preact": "10.28.2"
+  }
 }
