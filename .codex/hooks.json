@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(apply_patch|Bash)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/hooks/protect-locked.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking locked test paths"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/hooks/gate-fast.mjs\"",
+            "timeout": 360,
+            "statusMessage": "Running FormProof fast gate"
+          }
+        ]
+      }
+    ]
+  }
+}
