@@ -1,0 +1,35 @@
+name: FormProof
+description: Verify an XLSForm visibility rule and fail the job if the rule cannot be verified.
+inputs:
+  workbook:
+    description: Path to an XLSForm workbook in the checked-out repository.
+    required: true
+  rule:
+    description: Visibility policy in FormProof rule syntax.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version-file: ${{ github.action_path }}/.node-version
+        package-manager-cache: false
+    - name: Install build dependencies
+      shell: pwsh
+      working-directory: ${{ github.action_path }}
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - name: Build the CLI artifact
+      shell: pwsh
+      working-directory: ${{ github.action_path }}
+      run: npm run build:cli
+    - name: Verify the policy
+      shell: pwsh
+      working-directory: ${{ github.workspace }}
+      env:
+        FORMPROOF_ACTION: ${{ github.action_path }}
+        FORMPROOF_WORKBOOK: ${{ inputs.workbook }}
+        FORMPROOF_RULE: ${{ inputs.rule }}
+      run: |
+        $cli = Join-Path $env:FORMPROOF_ACTION 'apps/cli/dist/formproof.mjs'
+        node $cli prove "--rule=$env:FORMPROOF_RULE" -- $env:FORMPROOF_WORKBOOK
+        exit $LASTEXITCODE
