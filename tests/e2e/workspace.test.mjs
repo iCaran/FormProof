@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/files.mjs';
 
-function node(args) {
-  const result = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 8000 });
+function node(args, env = process.env) {
+  const result = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: 8000 });
   if (result.error) throw result.error;
   return result;
 }
@@ -33,6 +33,24 @@ test('web build delivers an offline entry point', () => {
     assert.match(html, /<main>\s*<h1>[^<]+<\/h1>/);
     assert.match(html, /Content-Security-Policy[^>]+default-src 'none'/);
     assert.doesNotMatch(html, /(?:src|href)\s*=\s*["'](?:https?:)?\/\//i);
+  } finally {
+    rmSync(output, { recursive: true, force: true });
+  }
+});
+
+test('web build identifies the deployed revision and rejects invalid metadata', () => {
+  const output = mkdtempSync(join(tmpdir(), 'formproof-revision-test-'));
+  const revision = 'ab'.repeat(20);
+  try {
+    const result = node(['scripts/build-web.mjs', output], { ...process.env, GITHUB_SHA: revision });
+    assert.ok(!result.status, result.stderr);
+    const html = readFileSync(join(output, 'index.html'), 'utf8');
+    assert.equal(html.match(/name="formproof-revision" content="([0-9a-f]+)"/)?.[1], revision);
+    assert.match(html, /src="main\.js"/);
+    for (const asset of ['main.js', 'analysis.worker.js']) assert.ok(readFileSync(join(output, asset)).length);
+    const invalid = node(['scripts/build-web.mjs', output], { ...process.env, GITHUB_SHA: `${revision}"><script>` });
+    assert.ok(!invalid.status, invalid.stderr);
+    assert.doesNotMatch(readFileSync(join(output, 'index.html'), 'utf8'), /name="formproof-revision"/);
   } finally {
     rmSync(output, { recursive: true, force: true });
   }

@@ -32,8 +32,10 @@ if (mode === 'full') {
   steps.push(
     { name: 'property', args: ['scripts/test.mjs', 'property'], tests: true },
     { name: 'differential', args: ['scripts/test.mjs', 'differential'], tests: true },
-    { name: 'e2e', args: ['scripts/test.mjs', 'e2e'], tests: true },
+    { name: 'e2e', args: ['scripts/test.mjs', 'e2e'], tests: true, artifact: 'evidence/receipts/browser/' },
     { name: 'bundle-budget', args: ['scripts/bundle-budget.mjs'] },
+    { name: 'mutation', args: ['scripts/mutate.mjs', 'core'], timeout: 30 * 60_000,
+      artifact: 'evidence/receipts/mutation/core.json' },
   );
 }
 
@@ -75,7 +77,7 @@ for (const step of steps) {
     cwd: root,
     env,
     encoding: 'utf8',
-    timeout: 100_000,
+    timeout: step.timeout ?? 100_000,
     maxBuffer: 8 * 1024 * 1024,
   });
   const durationMs = Math.round(performance.now() - stepStart);
@@ -96,6 +98,7 @@ for (const step of steps) {
     signal: run.signal,
     error: run.error?.message ?? null,
     testCounts: counts,
+    ...(step.artifact && { artifact: step.artifact }),
     passed,
   });
 }

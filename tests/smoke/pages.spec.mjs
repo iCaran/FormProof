@@ -9,13 +9,20 @@ test('the public scholarship form runs in a worker and shows the replayed verdic
   const target = new URL(site);
   if (revision) target.searchParams.set('revision', revision);
 
-  const [, response] = await Promise.all([
-    page.waitForEvent('worker', { predicate: (worker) => worker.url().endsWith('/check.worker.mjs') }),
-    page.goto(target.href),
-  ]);
+  const response = await page.goto(target.href);
   expect(response?.ok()).toBeTruthy();
   if (revision) await expect(page.locator('meta[name="formproof-revision"]')).toHaveAttribute('content', revision);
-  await expect(page.getByRole('heading', { name: 'Scholarship eligibility' })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText(/^Counterexample\s*Age 18\. Expected visible, observed hidden\.$/);
+  await expect(page.getByRole('heading', { name: 'Counterexample Lab' })).toBeVisible();
+  await Promise.all([
+    page.waitForEvent('worker', { predicate: (worker) => worker.url().endsWith('/analysis.worker.js') }),
+    page.getByRole('button', { name: /Run scholarship demo/ }).click(),
+  ]);
+  await expect(page.locator('#finding .chip.Counterexample')).toBeVisible();
+  await expect(page.getByText('age = 18', { exact: true })).toBeVisible();
+  await expect(page.getByText('Expected visible · observed hidden', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Open replay/ }).click();
+  await page.getByRole('button', { name: 'Fill next answer' }).click();
+  await expect(page.getByRole('dialog').getByText(/\$\{age\} > 18 → false/)).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(/Replayed by /)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('scholarship.png') });
 });

@@ -2,9 +2,11 @@
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
-    "lib": ["ES2024", "DOM"],
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true,
     "types": ["node"],
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "checkJs": true,
     "strict": true,
     "noEmit": true,
