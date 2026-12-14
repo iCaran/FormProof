@@ -2,6 +2,8 @@
 
 FormProof verifies XLSForm conditional logic in the browser and at the command line.
 
+Open the [live scholarship demo](https://icaran.github.io/FormProof/) to run the built-in check. GitHub Actions deploys from main and runs Playwright against the published URL after each deploy.
+
 Use Node from `.node-version` and npm 11.
 
 ```text

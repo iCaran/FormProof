@@ -19,3 +19,4 @@ node_modules/
 /.codex/hooks/*
 !/.codex/hooks/*.mjs
 auth.json
+/test-results/

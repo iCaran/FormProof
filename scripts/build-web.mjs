@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 import { filesUnder } from './files.mjs';
@@ -15,4 +15,10 @@ for (const path of files) {
 }
 await build({ entryPoints: [`${source}/main.ts`, `${source}/analysis.worker.ts`], outdir: destination,
   bundle: true, format: 'esm', minify: true, target: 'es2022' });
+const revision = process.env.GITHUB_SHA;
+if (/^[0-9a-f]{40}$/.test(revision ?? '')) {
+  const entry = join(destination, 'index.html');
+  const html = readFileSync(entry, 'utf8');
+  writeFileSync(entry, html.replace('</head>', `  <meta name="formproof-revision" content="${revision}">\n</head>`));
+}
 console.log(`Web build: ${files.length + 2} asset(s)`);

@@ -44,8 +44,8 @@ try {
       // Stryker's runner uses loopback IPC inside the otherwise isolated namespace.
       run('sudo', [
         '--', 'unshare', '--net', '--', 'sh', '-c',
-        'ip link set lo up && exec setpriv --reuid "$1" --regid "$2" --clear-groups -- "$3" scripts/gate.mjs full --task A1',
-        'formproof-gate', String(process.getuid()), String(process.getgid()), process.execPath,
+        'ip link set lo up && exec setpriv --reuid "$1" --regid "$2" --clear-groups -- "$3" scripts/gate.mjs full --task "$4"',
+        'formproof-gate', String(process.getuid()), String(process.getgid()), process.execPath, process.argv[3] ?? 'A1',
       ], 33 * 60_000);
       break;
     case 'secrets':

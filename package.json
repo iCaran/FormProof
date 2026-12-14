@@ -33,6 +33,7 @@
     "hooks:install": "node scripts/commit-msg.mjs --install"
   },
   "devDependencies": {
+    "@playwright/test": "1.61.1",
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/core": "10.1.1",
     "@types/node": "24.10.0",
