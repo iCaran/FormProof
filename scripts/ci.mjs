@@ -52,7 +52,7 @@ try {
       await scanSecrets();
       break;
     default:
-      throw new Error('Usage: node scripts/ci.mjs <gate|secrets>');
+      throw new Error('Usage: node scripts/ci.mjs <gate [task]|secrets>');
   }
 } catch (error) {
   console.error(error.message);
