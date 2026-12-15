@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { importWorkbook } from '../../apps/web/src/xlsx.ts';
 import { analyze } from '../../apps/web/src/analysis.worker.ts';
@@ -74,6 +75,19 @@ test('reports reject contradictory proof and incomplete counterexample records i
     }
     assert.throws(() => renderReport({ command: 'repair', verdict: verdicts.counterexample,
       baseline: [failure], candidates: [{ receipt: { checks: [{ before: failure, after: { ...proof, complete: false } }] } }] }, format), /evidence/u);
+  }
+});
+
+test('T2-07 | A report cannot present a budget-stopped proof as Verified', () => {
+  const rule = `When age >= ${scholarshipRule.value} then followup must be visible`;
+  const proof = JSON.parse(execFileSync(process.execPath, ['apps/cli/src/cli.mjs', 'prove',
+    'apps/web/src/scholarship-revised.xlsx', '--rule', rule], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' }));
+  assert.equal(JSON.parse(renderReport(proof, 'json')).verdict, verdicts.verified);
+  assert.ok(renderReport(proof, 'html').includes(`<h2>${verdicts.verified}</h2>`));
+
+  const stopped = { ...proof, complete: false, reason: 'budget_exhausted' };
+  for (const format of ['json', 'html']) {
+    assert.throws(() => renderReport(stopped, format), /evidence/u);
   }
 });
 
