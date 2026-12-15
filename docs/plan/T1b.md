@@ -11,7 +11,7 @@ The mutation gate should measure the tests that verify engine behavior, includin
 - [x] (2026-12-15) Added both test directories and a 32-case cap for seeded engine tests in mutation workers.
 - [x] (2026-12-15) Opened draft PR #22. The first expanded-suite run detected 1,651 of 2,122 mutants and passed the full gate.
 - [x] (2026-12-15) Ranked the 391 survivors by behavior within each file and added tests for the ten largest groups.
-- [ ] Verify the added tests in CI, then record the final measured floor and reviewed survivors.
+- [x] (2026-12-15) CI detected 1,872 of 2,122 mutants. Matched every remaining survivor to its source and replacement and recorded the exact score as the final floor.
 
 ## Surprises & Discoveries
 
@@ -24,6 +24,8 @@ The previous hosted mutation step processed 2,122 mutants in 6 minutes 22 second
 ## Outcomes & Retrospective
 
 The first expanded run printed `PASS evidence/receipts/A1.json` and spent 12 minutes 31 seconds on mutation testing. The ten targeted groups are workbook headers and source coordinates, survey rows and required flags, groups and question types, policy validation, policy text parsing, the search budget, answer choices and probes, witness and trace construction, form scans, and respondent coverage.
+
+The follow-up CI run printed `PASS evidence/receipts/A1.json` and spent 10 minutes 21 seconds on mutation testing. It detected 180 of the original survivors and brought 43 previously uncovered mutants under coverage, including two that survived. The updated triage records 213 survivors.
 
 ## Context and Orientation
 
@@ -52,3 +54,5 @@ The gate receipts are generated. Keep the PR within 400 changed lines and leave 
 ## Interfaces and Dependencies
 
 `tests/fixtures/mutation-sample.mjs` gives the seeded tests their full count by default and applies the cap when `FORMPROOF_MUTATION` equals `1`. The workflow uses the existing Stryker packages and publishes the existing report format.
+
+Updated after the second CI run to record the final measured floor and survivor decisions.
