@@ -1,5 +1,5 @@
 import { comparisons } from '../../../packages/core/src/domains.ts';
-import { buildModel, type ImportedForm } from '../../../packages/core/src/model.ts';
+import { buildModel, type FormNode, type ImportedForm } from '../../../packages/core/src/model.ts';
 import { replayCandidate } from '../../../packages/core/src/replay.ts';
 import { parseRule } from '../../../packages/core/src/rule.ts';
 import { analyzeRule } from '../../../packages/core/src/subset.ts';
@@ -19,6 +19,18 @@ type Demo = keyof typeof examples;
 export type Book = { name: string; form: ImportedForm; demo?: Demo };
 export type Request = { file?: File; demo?: Demo; book?: Book; rule?: string; repair?: RepairEdit[]; suggest?: boolean; previous?: Book;
   applicant?: Record<string, string | number> };
+
+function sameReference(before?: FormNode, after?: FormNode): boolean {
+  const type = (node: FormNode) => node.type.text.trim().replace(/[ \t]+/gu, ' ').replace(/^begin_group$/u, 'begin group');
+  if (!before || !after || type(before) !== type(after)) return false;
+  let oldGroup = before.parent, newGroup = after.parent;
+  while (oldGroup && newGroup) {
+    if (oldGroup.name !== newGroup.name) return false;
+    oldGroup = oldGroup.parent;
+    newGroup = newGroup.parent;
+  }
+  return !oldGroup && !newGroup;
+}
 
 export async function analyze({ file, demo, book, rule, repair, suggest, previous, applicant }: Request) {
   if (demo && !Object.hasOwn(examples, demo)) throw new Error('Invalid demo.');
@@ -65,7 +77,11 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
         tree ? [...comparisons(tree)].flatMap(({ source }) => source && source !== node.name ? [source] : []) : [])])],
     };
   });
-  const parsed = rule ? parseRule(rule) : undefined;
+  const proposed = rule ? parseRule(rule) : undefined;
+  const old = previous && buildModel(previous.form).nodes;
+  const needsConfirmation = proposed && old && [proposed.target, proposed.field, ...(proposed.and ?? []).map(({ field }) => field)]
+    .some((name) => !sameReference(old.get(name), model.nodes.get(name)));
+  const parsed = needsConfirmation ? undefined : proposed;
   const scope = analyzeRule(model, parsed);
   const issues = [...new Map([...model.issues, ...[...model.nodes.values()].flatMap((node) =>
     [...node.issues, ...node.relevant.issues, ...node.constraint.issues])].map((issue) => [JSON.stringify(issue), issue])).values()];
@@ -74,7 +90,6 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
   const result: RuleVerdict | undefined = parsed ? await verifyRule(model, parsed, {
     maxNodes: budget, onProfile: () => { profiles++; },
   }) : undefined;
-  const old = previous && buildModel(previous.form).nodes;
   const repairs = suggest && parsed ? await searchRepairs(book.form, [parsed], { maxNodes: budget }) : undefined;
   const changes = old ? [...new Set([...old.keys(), ...model.nodes.keys()])].flatMap((name) =>
     (['relevant', 'constraint'] as const).flatMap((part) => {
@@ -85,7 +100,8 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
   const prior = replay && (!replay.legal ? 'The previous applicant is no longer legal.' : !replay.matches ?
     'The previous applicant is outside this policy.' : replay.visible === parsed?.visible ?
       'The previous applicant now meets the policy.' : 'The previous applicant still violates the policy.');
-  return { book, rule, target: parsed?.target, fields, scope: scope.cone, issues, result, profiles, budget, changes, prior, repairs };
+  return { book, rule: needsConfirmation ? undefined : rule, unconfirmedRule: needsConfirmation ? rule : undefined,
+    target: parsed?.target, fields, scope: scope.cone, issues, result, profiles, budget, changes, prior, repairs };
 }
 
 export type Snapshot = Awaited<ReturnType<typeof analyze>>;

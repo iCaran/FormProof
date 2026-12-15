@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import axe from 'axe-core';
 import { chromium } from 'playwright-core';
+import { columnName } from '../../packages/core/src/model.ts';
+import { age, followup, row, scholarship, workbook } from '../acceptance-draft/fixtures.mjs';
+import { archive, inline, sheet } from '../fixtures/hostile-workbook.mjs';
 
 const lab = 'http://formproof.test';
 const receipts = 'evidence/receipts/browser';
@@ -183,6 +186,66 @@ journey('upload-revisions', 'Upload a workbook and recheck both partial and comp
   await page.getByText('No workbook open').waitFor();
   await page.locator('.chip').waitFor({ state: 'detached' });
 });
+
+function worksheet(rows) {
+  return sheet(rows.map((cells, index) => {
+    const number = index + 1;
+    return `<row r="${number}">${cells.map((value, column) => inline(
+      columnName(column) + number, value.replaceAll('&', '&amp;').replaceAll('<', '&lt;'),
+    )).join('')}</row>`;
+  }).join(''));
+}
+
+async function revisionFile(name, { survey, choices }) {
+  const file = archive([
+    ['xl/workbook.xml', '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="survey" r:id="r1"/><sheet name="choices" r:id="r2"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="r1" Target="worksheets/s1.xml"/><Relationship Id="r2" Target="worksheets/s2.xml"/></Relationships>'],
+    ['xl/worksheets/s1.xml', worksheet(survey)],
+  ], [['xl/worksheets/s2.xml', worksheet(choices)]]);
+  return { name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(await file.arrayBuffer()) };
+}
+
+journey('revision-confirmation', 'Keep confirmation across row moves and re-confirm changed policy fields', async (page, audit) => {
+  const policy = 'When age >= 18 then followup must be visible';
+  const editor = page.getByRole('textbox', { name: 'Visibility policy' });
+  const confirm = page.getByRole('button', { name: 'Confirm & check' });
+  const checkAgain = async (form, name) => {
+    await page.getByRole('button', { name: 'View repair' }).click();
+    await upload(page, await revisionFile(name, form), 'Upload revised XLSX');
+  };
+  const counterexample = page.locator('#finding .chip.Counterexample');
+  const draft = page.getByText('A policy field changed. Confirm the policy again to check this revision.');
+
+  await upload(page, await revisionFile('original.xlsx', scholarship()), 'Upload XLSX');
+  await editor.fill(policy);
+  await confirm.click();
+  await counterexample.waitFor();
+
+  await checkAgain(workbook(age(), row('text', 'notes'), followup('${age} > 18')), 'moved-row.xlsx');
+  await revisionVerdict(page, 'Counterexample').waitFor();
+  assert.match(await page.locator('#row-followup').textContent(), /survey!A4/u);
+  await page.keyboard.press('Escape');
+
+  const changedType = row('integer', 'followup', { relevant: '${age} > 18', constraint: '. = 1' });
+  await checkAgain(workbook(age(), changedType), 'changed-type.xlsx');
+  await draft.waitFor();
+  assert.ok((await editor.inputValue()) === policy);
+  await page.locator('.chip').waitFor({ state: 'detached' });
+  await confirm.click();
+  await counterexample.waitFor();
+
+  const grouped = workbook(age(), row('begin group', 'details'),
+    row('integer', 'followup', { relevant: '${age} >= 18', constraint: '. = 1' }), row('end group'));
+  await checkAgain(grouped, 'changed-group.xlsx');
+  await draft.waitFor();
+  assert.ok((await editor.inputValue()) === policy);
+  await page.locator('.chip').waitFor({ state: 'detached' });
+  await audit('revision awaiting confirmation');
+  await page.screenshot({ path: `${receipts}/revision-confirmation.png`, fullPage: true });
+  await confirm.click();
+  await page.locator('#finding .chip.Verified').waitFor();
+}, { mobile: true });
 
 journey('reject-formulas', 'Reject a workbook with formulas and clear the previous verdict', async (page, audit) => {
   await demo(page);

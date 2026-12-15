@@ -88,7 +88,8 @@ const reasons = {
 function findings(message = '') {
   const result = snapshot?.result, target = snapshot?.fields.find(({ name }) => name === snapshot?.target);
   get('status').textContent = message || (result ? `${result.verdict} · ${target?.label ?? 'visibility policy'}` :
-    snapshot ? 'Enter and confirm a visibility policy to check it.' : 'Upload a workbook or run the demo.');
+    snapshot?.unconfirmedRule ? 'A policy field changed. Confirm the policy again to check this revision.' :
+      snapshot ? 'Enter and confirm a visibility policy to check it.' : 'Upload a workbook or run the demo.');
   const output = get('finding');
   output.replaceChildren();
   if (!result || !snapshot) return;
@@ -213,9 +214,12 @@ function run(request: Request, message: string, review = false) {
   const finish = (data: { snapshot?: Snapshot; error?: string }) => {
     if (active !== worker) return;
     stop();
-    if (data.snapshot) { snapshot = { ...data.snapshot, ...comparison }; rule.value = snapshot.rule ?? ''; }
+    if (data.snapshot) {
+      snapshot = { ...data.snapshot, ...comparison };
+      rule.value = snapshot.rule ?? snapshot.unconfirmedRule ?? '';
+    }
     layout(); findings(data.error);
-    if (review && data.snapshot && snapshot) repair(snapshot);
+    if (review && data.snapshot && snapshot && !snapshot.unconfirmedRule) repair(snapshot);
     else if (document.activeElement === document.body && trigger instanceof HTMLElement) trigger.focus();
   };
   worker.onmessage = ({ data }) => finish(data);
@@ -239,7 +243,7 @@ for (const button of get('samples').querySelectorAll<HTMLButtonElement>('button'
   run({ demo: button.textContent as Request['demo'] }, 'Checking demo…');
 };
 rule.oninput = () => {
-  if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, rule: undefined, changes: [], prior: undefined };
+  if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, rule: undefined, unconfirmedRule: undefined, changes: [], prior: undefined };
   scope(); controls(); findings();
 };
 rule.onkeydown = (event) => { if (event.key === 'Enter' && !check.disabled) check.click(); };
