@@ -23,9 +23,10 @@ function replayHiddenFollowup(form, age) {
 
 /** @param {ScholarshipForm} form @param {number} [budget] */
 export function checkScholarship(form, budget = 1000) {
+  const replayEngines = /** @type {string[]} */ ([]);
   if (![form.minAge, form.maxAge, form.threshold].every(Number.isSafeInteger) ||
       (form.operator !== '>' && form.operator !== '>=')) {
-    return /** @type {const} */ ({ verdict: 'Unsupported', reason: 'Unsupported age or visibility condition.' });
+    return /** @type {const} */ ({ verdict: 'Unsupported', reason: 'Unsupported age or visibility condition.', replayEngines });
   }
 
   // The search works with the smallest visible integer. Replay uses the original comparison.
@@ -33,16 +34,17 @@ export function checkScholarship(form, budget = 1000) {
   let checked = 0;
   for (let age = Math.max(form.minAge, eligibleAge); age <= form.maxAge; age++) {
     if (checked >= budget) {
-      return /** @type {const} */ ({ verdict: 'Inconclusive', reason: 'The search budget ran out.' });
+      return /** @type {const} */ ({ verdict: 'Inconclusive', reason: 'The search budget ran out.', replayEngines });
     }
     checked++;
     if (age < firstVisibleAge) {
+      replayEngines.push('formproof-scholarship-replay/1');
       return replayHiddenFollowup(form, age)
-        ? /** @type {const} */ ({ verdict: 'Counterexample', age })
-        : /** @type {const} */ ({ verdict: 'Inconclusive', reason: 'The applicant could not be replayed.' });
+        ? /** @type {const} */ ({ verdict: 'Counterexample', age, replayEngines })
+        : /** @type {const} */ ({ verdict: 'Inconclusive', reason: 'The applicant could not be replayed.', replayEngines });
     }
   }
   return checked
-    ? /** @type {const} */ ({ verdict: 'Verified' })
-    : /** @type {const} */ ({ verdict: 'Inconclusive', reason: 'No eligible applicant matched the rule.' });
+    ? /** @type {const} */ ({ verdict: 'Verified', replayEngines })
+    : /** @type {const} */ ({ verdict: 'Inconclusive', reason: 'No eligible applicant matched the rule.', replayEngines });
 }

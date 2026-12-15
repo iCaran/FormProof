@@ -122,7 +122,7 @@ export function evaluateReplayApplicant(model: FormModel, supplied: ReadonlyMap<
   return { answers, visibility };
 }
 
-const replayVersion = 'formproof-replay/1';
+export const replayVersion = 'formproof-replay/1';
 
 export function replayCandidate(model: FormModel, rule: ConfirmedRule, supplied: Readonly<Record<string, Value>>) {
   const applicant = evaluateReplayApplicant(model, new Map(Object.entries(supplied)));

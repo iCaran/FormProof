@@ -2,7 +2,7 @@
 
 Status: proposed for FP-1. The report must distinguish the evidence for one rule on one revision from an earlier applicant replay.
 
-**Decision.** Use a JSON-compatible discriminated record in memory, format version 1. The envelope carries workbook SHA-256, semantic profile, engine pin, rule ID/version, confirmed structured predicate and target, read-back and one of the four verdict tags. Source pointers contain sheet, A1 address and original expression. Encode integers in answer records as canonical decimal strings tagged as integers, select codes as tagged strings, and distinguish active blank from inactive explicitly. Emit fields in survey order and preserve source coordinates. Timing is host metadata outside deterministic evidence.
+**Decision.** Use a JSON-compatible discriminated record in memory, format version 1. The envelope carries workbook SHA-256, semantic profile, rule ID/version, confirmed structured predicate and target, read-back and one of the four verdict tags. The `replayEngines` list records versioned identifiers for the replay engines used, and is empty if no replay ran. Source pointers contain sheet, A1 address and original expression. Encode integers in answer records as canonical decimal strings tagged as integers, select codes as tagged strings, and distinguish active blank from inactive explicitly. Emit fields in survey order and preserve source coordinates. Timing is host metadata outside deterministic evidence.
 
 | Verdict | Required variant payload |
 | --- | --- |

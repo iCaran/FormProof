@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { coverage, scholarshipExpectations, scholarshipRule, verdicts } from '../acceptance-draft/fixtures.mjs';
+import { buildModel, replayCandidate } from '../../packages/core/src/index.mjs';
+import { coverage, scholarship, scholarshipExpectations, scholarshipRule, verdicts } from '../acceptance-draft/fixtures.mjs';
 
 const rule = `When age >= ${scholarshipRule.value} then followup must be visible`;
+const { engineVersion } = replayCandidate(buildModel(scholarship()), scholarshipRule, scholarshipExpectations.original.answers);
 const sample = 'tests/fixtures/scholarship';
 const marker = `</pre><img id="formproof-probe" src="https://example.invalid/report-probe"> & 'quoted' <script type="application/json">{"sample":true}</script>`;
 
@@ -39,11 +41,17 @@ test('The standalone CLI runs from a directory containing only the artifact and 
     assert.equal(status, code);
     const report = JSON.parse(stdout);
     assert.equal(report.verdict, verdict);
+    assert.deepEqual(report.replayEngines, code === 1 ? [engineVersion] : []);
     if (extra.length) assert.equal(report.reason, coverage.exhausted);
     if (code === 1) {
       assert.deepEqual(report.counterexample.answers, scholarshipExpectations.original.answers);
-      assert.ok(report.counterexample.engineVersion && report.counterexample.trace.some(({ source }) =>
+      assert.equal(report.counterexample.engineVersion, engineVersion);
+      assert.ok(report.counterexample.trace.some(({ source }) =>
         source === scholarshipExpectations.original.source));
+      const html = run('prove', workbook, `--rule=${rule}`, '--format', 'html');
+      assert.equal(html.status, status);
+      assert.match(html.stdout, /<p>Replay engines · formproof-replay\/\d+<\/p>/u);
+      assert.doesNotMatch(html.stdout, /odk/iu);
     }
   }
   assert.ok(!run('check', 'original.xlsx').status);
@@ -59,7 +67,8 @@ test('The standalone CLI runs from a directory containing only the artifact and 
   assert.deepEqual(csv.stdout.split('\r\n').slice(0, -1), [fields.join(','), ...respondents.map(({ answers }) =>
     fields.map((field) => answers[field] ?? '').join(','))]);
   const repair = run('repair', 'original.xlsx', `--rule=${rule}`, '--rule=When age < 18 then followup must be hidden');
-  const { candidates } = JSON.parse(repair.stdout);
+  const { candidates, replayEngines } = JSON.parse(repair.stdout);
+  assert.deepEqual(replayEngines, [engineVersion]);
   assert.ok(candidates.length && candidates.every(({ receipt }) => receipt.checks.length === 2 &&
     receipt.checks.every(({ after }) => after.verdict === verdicts.verified)));
 });
@@ -81,6 +90,7 @@ test('The standalone HTML report preserves hostile workbook text as text', async
   const requests = [];
   await page.route(/^https?:/u, async (route) => { requests.push(route.request().url()); await route.abort(); });
   await page.goto(pathToFileURL(path).href);
+  await page.getByText('Replay engines · None', { exact: true }).waitFor();
   assert.deepEqual(JSON.parse(await page.locator('pre').textContent()), report);
   assert.ok(!await page.locator('img, script, a').count() && !requests.length);
   if (process.env.FORMPROOF_SCREENSHOTS) await page.screenshot({ path: 'apps/cli/dist/report.png', fullPage: true });

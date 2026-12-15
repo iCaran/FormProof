@@ -45,6 +45,10 @@ function chip(verdict: keyof typeof shapes) {
   node.append(shape, verdict);
   return node;
 }
+
+function replayLabel(engines: readonly string[]) {
+  return `Replay engines · ${engines.join(', ') || 'None'}`;
+}
 function scope() {
   const { scope: names = [], issues: exclusions = [], profiles = 0, budget = 100_000, result } = snapshot ?? {};
   const visited = result && 'visited' in result ? result.visited : 0;
@@ -94,7 +98,7 @@ function findings(message = '') {
   output.replaceChildren();
   if (!result || !snapshot) return;
   const card = el('div', '', 'finding-card');
-  card.append(chip(result.verdict));
+  card.append(chip(result.verdict), el('p', replayLabel(result.replayEngines), 'quiet'));
   const commands = el('div', '', 'control-row');
   if (result.verdict === 'Counterexample') {
     const { answers, expectedVisible, observedVisible, trace } = result.counterexample;
@@ -144,7 +148,7 @@ function replay(current: Snapshot, step: number) {
       why.append(line);
     }
   }
-  if (step === answers.length) why.append(el('small', `Replayed by ${example.engineVersion}`));
+  if (step === answers.length) why.append(el('small', replayLabel(current.result.replayEngines)));
   else if (why.childElementCount === 1) why.append(el('p', 'Fill the applicant’s answers to see the evaluation.', 'quiet'));
   const actions = el('div', '', 'control-row');
   const next = action('Fill next answer', () => replay(current, step + 1), 'primary');
@@ -169,8 +173,10 @@ function repair(current: Snapshot) {
     (current.changes.length ? 'Expressions changed in this revision.' : 'Open a revised XLSX to compare changed cells and rerun this policy.'));
   const contents: HTMLElement[] = [explanation];
   if (current.result && (current.changes.length || current.prior)) {
-    const badge = el('p', 'Re-verification '); badge.append(chip(current.result.verdict)); contents.unshift(badge);
+    const badge = el('p', 'Re-verification '); badge.append(chip(current.result.verdict));
+    contents.unshift(badge, el('small', replayLabel(current.result.replayEngines)));
   }
+  if (current.priorReplayEngine) contents.push(el('small', `Previous applicant replay · ${current.priorReplayEngine}`));
   for (const { before, after } of current.changes) {
     const diff = el('div', '', 'diff');
     diff.append(el('small', before?.source === after?.source ? before?.source : `${before?.source ?? 'Added'} → ${after?.source ?? 'Removed'}`),
@@ -182,7 +188,8 @@ function repair(current: Snapshot) {
   for (const { edits, receipt } of proposals) {
     const card = el('div', '', 'diff');
     for (const { source, before, after } of edits) card.append(el('small', source), el('del', `− ${before || '(blank)'}`), el('ins', `+ ${after || '(blank)'}`));
-    for (const { after } of receipt.checks) card.append(el('small', `Re-verification receipt · ${after.verdict} · ${'visited' in after ? after.visited : 0} search nodes`));
+    for (const { after } of receipt.checks) card.append(el('small',
+      `Re-verification receipt · ${after.verdict} · ${'visited' in after ? after.visited : 0} search nodes · ${replayLabel(after.replayEngines)}`));
     contents.push(card);
   }
   if (current.book.demo && proposals[0]) {
@@ -204,12 +211,14 @@ function witness() { return snapshot?.result?.verdict === 'Counterexample' ? sna
 function stop() { active?.terminate(); active = undefined; clearTimeout(timer); controls(); }
 function run(request: Request, message: string, review = false) {
   const trigger = document.activeElement;
-  const comparison = request.suggest && snapshot && { changes: snapshot.changes, prior: snapshot.prior };
+  const comparison = request.suggest && snapshot && {
+    changes: snapshot.changes, prior: snapshot.prior, priorReplayEngine: snapshot.priorReplayEngine,
+  };
   stop();
   const worker = new Worker(new URL('./analysis.worker.js', import.meta.url), { type: 'module' });
   active = worker;
   if (request.file || request.demo) { snapshot = undefined; rule.value = ''; }
-  else if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, changes: [], prior: undefined };
+  else if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, changes: [], prior: undefined, priorReplayEngine: undefined };
   layout(); pane('findings-pane'); findings(message);
   const finish = (data: { snapshot?: Snapshot; error?: string }) => {
     if (active !== worker) return;
@@ -243,7 +252,8 @@ for (const button of get('samples').querySelectorAll<HTMLButtonElement>('button'
   run({ demo: button.textContent as Request['demo'] }, 'Checking demo…');
 };
 rule.oninput = () => {
-  if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, rule: undefined, unconfirmedRule: undefined, changes: [], prior: undefined };
+  if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, rule: undefined, unconfirmedRule: undefined,
+    changes: [], prior: undefined, priorReplayEngine: undefined };
   scope(); controls(); findings();
 };
 rule.onkeydown = (event) => { if (event.key === 'Enter' && !check.disabled) check.click(); };

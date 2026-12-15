@@ -7,6 +7,8 @@ export function renderReport(report, format) {
     const record = /** @type {Record<string, any>} */ (value);
     if (!['Verified', 'Counterexample', 'Inconclusive', 'Unsupported'].includes(record.verdict) ||
       (record.schemaVersion !== undefined && record.schemaVersion !== 1) ||
+      (record.replayEngines !== undefined && (!Array.isArray(record.replayEngines) ||
+        record.replayEngines.some((id) => typeof id !== 'string' || !id.trim()))) ||
       (record.verdict === 'Verified' && (record.complete === false || record.budgetExhausted === true ||
         record.reason !== undefined || record.issues?.length))) throw new Error('Invalid report evidence.');
     if (record.verdict === 'Verified' && record.complete !== true &&
@@ -19,6 +21,7 @@ export function renderReport(report, format) {
     if (record.verdict === 'Counterexample' && !(record.command === 'repair' && Array.isArray(record.baseline))) {
       const example = record.counterexample;
       if (!example || typeof example.engineVersion !== 'string' || !example.engineVersion.trim() ||
+        (record.replayEngines && !record.replayEngines.includes(example.engineVersion)) ||
         !example.answers || typeof example.answers !== 'object' || Array.isArray(example.answers) ||
         !Array.isArray(example.trace) || !example.trace.length ||
         typeof example.expectedVisible !== 'boolean' || typeof example.observedVisible !== 'boolean' ||
@@ -33,7 +36,10 @@ export function renderReport(report, format) {
       validate(check.before); validate(check.after);
     }
   }
-  const json = JSON.stringify(report, null, 2);
+  // Older reports recorded the engine only on confirmed counterexamples.
+  const replayEngines = record.replayEngines ?? (record.verdict === 'Counterexample' && record.counterexample
+    ? [record.counterexample.engineVersion] : []);
+  const json = JSON.stringify({ ...report, replayEngines }, null, 2);
   if (format === 'json') return json.replace(/[<>&\u2028\u2029]/gu, (char) =>
     '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')) + '\n';
   /** @param {string} text */
@@ -45,7 +51,8 @@ export function renderReport(report, format) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>FormProof report</title>
 <style>body{max-width:72rem;margin:2rem auto;padding:0 1rem;font:1rem/1.5 system-ui}pre{padding:1rem;background:#f1f5f9;color:#0f172a;white-space:pre-wrap;overflow-wrap:anywhere}</style>
-<main><h1>FormProof report</h1><h2>${escape(report.verdict)}</h2><pre>${escape(json)}</pre></main>
+<main><h1>FormProof report</h1><h2>${escape(report.verdict)}</h2>
+<p>Replay engines · ${escape(replayEngines.join(', ') || 'None')}</p><pre>${escape(json)}</pre></main>
 </html>
 `;
 }

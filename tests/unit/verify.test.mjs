@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildModel, checkForm, parseRule, verifyRule } from '../../packages/core/src/index.mjs';
-import { age, coverage, followup, row, scholarship, scholarshipRule, verdicts, workbook } from '../acceptance-draft/fixtures.mjs';
+import { buildModel, checkForm, parseRule, replayCandidate, verifyRule } from '../../packages/core/src/index.mjs';
+import { age, coverage, followup, row, scholarship, scholarshipExpectations, scholarshipRule, verdicts, workbook } from '../acceptance-draft/fixtures.mjs';
+
+const originalAnswers = scholarshipExpectations.original.answers;
+const { engineVersion: localReplayEngine } = replayCandidate(buildModel(scholarship()), scholarshipRule, originalAnswers);
 
 test('Policy text binds typed comparisons and consumes the whole statement', () => {
   const text = 'when age >= 18 then followup must be visible';
@@ -17,10 +20,14 @@ test('A replayed applicant has source-linked trace and rejected replay suppresse
   const replay = async (answers) => ({ legal: answers.age === scholarshipRule.value, matches: true,
     visible: false, answers, engineVersion: 'boundary-oracle' });
   const result = await verifyRule(model, scholarshipRule, { replay });
+  const confirmed = await replay(originalAnswers);
   assert.equal(result.verdict, verdicts.counterexample);
+  assert.deepEqual(result.replayEngines, [localReplayEngine, confirmed.engineVersion]);
+  assert.equal(result.counterexample.engineVersion, confirmed.engineVersion);
   assert.ok(result.counterexample.trace.some((step) => step.source === model.nodes.get('followup').relevant.cell.source && !step.result));
   const rejected = await verifyRule(model, scholarshipRule, { replay: async () => ({ legal: false }) });
   assert.equal(rejected.verdict, verdicts.inconclusive);
+  assert.deepEqual(rejected.replayEngines, [localReplayEngine]);
   assert.ok(!('counterexample' in rejected));
 });
 
@@ -28,7 +35,8 @@ test('A replay must confirm the same applicant, policy and visibility before pub
   const model = buildModel(scholarship());
   const failures = [
     (answers) => ({ matches: false, answers }), (answers) => ({ visible: true, answers }),
-    (answers) => ({ engineVersion: '', answers }), () => ({ answers: {} }),
+    (answers) => ({ engineVersion: '', answers }), (answers) => ({ engineVersion: ' ', answers }),
+    () => ({ answers: {} }),
     (answers) => ({ answers: { ...answers, age: answers.age + 1 } }),
     (answers) => ({ answers: { years: answers.age } }),
   ];
@@ -44,6 +52,7 @@ test('A replay must confirm the same applicant, policy and visibility before pub
     const result = await verifyRule(model, scholarshipRule, { replay });
     assert.equal(result.verdict, verdicts.inconclusive);
     assert.equal(result.reason, reason);
+    assert.deepEqual(result.replayEngines, [localReplayEngine]);
     assert.ok(!Object.hasOwn(result, 'counterexample'));
   }
 });
@@ -52,20 +61,24 @@ test('Node and time stops cannot publish a proof or a late replay', async () => 
   const model = buildModel(scholarship('\${age} >= 18'));
   const complete = await verifyRule(model, scholarshipRule);
   assert.equal(complete.verdict, verdicts.verified);
+  assert.ok(!complete.replayEngines.length);
   const limited = await verifyRule(model, scholarshipRule, { maxNodes: complete.visited - 1 });
   assert.equal(limited.verdict, verdicts.inconclusive);
   assert.equal(limited.reason, coverage.exhausted);
+  assert.ok(!limited.replayEngines.length);
   const maxTimeMs = 10;
   let clock = 0;
+  const observation = { legal: true, matches: true, visible: !scholarshipRule.visible, engineVersion: 'test-replay' };
   const late = await verifyRule(buildModel(scholarship()), scholarshipRule, {
     maxTimeMs, now: () => clock,
     replay: async (answers) => {
       clock = maxTimeMs;
-      return { answers, legal: true, matches: true, visible: !scholarshipRule.visible, engineVersion: 'test-replay' };
+      return { answers, ...observation };
     },
   });
   assert.equal(late.verdict, verdicts.inconclusive);
   assert.equal(late.reason, coverage.exhausted);
+  assert.deepEqual(late.replayEngines, [localReplayEngine, observation.engineVersion]);
   assert.ok(!Object.hasOwn(late, 'counterexample'));
 });
 

@@ -118,6 +118,7 @@ journey('cancel-restart', 'Cancel an in-flight check and restart the demo', asyn
   const panels = page.locator('.workspace');
   const before = await panels.boundingBox();
   await demo(page);
+  await page.locator('#finding').getByText('Replay engines · formproof-replay/1', { exact: true }).waitFor();
   await page.getByLabel('Verification scope').getByText(/2 profiles/u).waitFor();
   assert.deepEqual(await panels.boundingBox(), before, 'Finding arrival must preserve the workspace footprint');
   await audit('desktop findings');
@@ -145,6 +146,7 @@ journey('mobile-replay', 'Navigate the mobile outline, graph and applicant repla
   await keyboard(page, 'Fill next answer');
   assert.match(await page.getByRole('textbox', { name: 'Applicant age' }).inputValue(), /^18$/u);
   await page.getByText(/\$\{age\} > 18 → false/u).waitFor();
+  await page.getByRole('dialog').getByText('Replay engines · formproof-replay/1', { exact: true }).waitFor();
   await audit('mobile replay');
   await keyboard(page, 'survey!D3');
   assert.ok(await page.locator('#row-followup').evaluate((node) => node === document.activeElement));
@@ -158,6 +160,8 @@ journey('demo-repair', 'Apply the demo repair and inspect its verification recei
   if (process.env.FORMPROOF_B10_SCREENSHOT) await page.screenshot({ path: process.env.FORMPROOF_B10_SCREENSHOT, fullPage: true });
   await keyboard(page, 'Apply to demo copy & re-verify');
   await revisionVerdict(page, 'Verified').waitFor();
+  await page.getByRole('dialog').getByText('Replay engines · None', { exact: true }).waitFor();
+  await page.getByRole('dialog').getByText('Previous applicant replay · formproof-replay/1', { exact: true }).waitFor();
   await page.getByText(/\$\{age\} >= 18$/u).filter({ visible: true }).waitFor();
   await audit('mobile repair');
   const revised = await page.getByRole('link', { name: 'Download revised copy' }).getAttribute('href');

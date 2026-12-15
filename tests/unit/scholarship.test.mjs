@@ -6,6 +6,7 @@ import { age, followup, scholarshipRule, workbook } from '../acceptance-draft/fi
 test('the demo finds and replays the first eligible applicant hidden by the form', () => {
   const result = checkScholarship(scholarshipForm);
   assert.match(result.verdict, /^Counterexample$/);
+  assert.match(result.replayEngines.join(', '), /^formproof-scholarship-replay\/\d+$/u);
   assert.equal(result.age, eligibleAge);
   assert.ok(result.age >= scholarshipForm.minAge && result.age <= scholarshipForm.maxAge);
   assert.ok(!(result.age > scholarshipForm.threshold));
@@ -41,6 +42,7 @@ test('the demo replays domain endpoints and explains both inconclusive stops', (
   for (const stopped of [checkScholarship({ ...singleton, maxAge: eligibleAge - 1 }),
     checkScholarship({ ...scholarshipForm, operator: '>=' }, 0)]) {
     assert.match(stopped.verdict, /^Inconclusive$/);
+    assert.ok(!stopped.replayEngines.length);
     assert.match(stopped.reason, /\S/);
   }
 });
