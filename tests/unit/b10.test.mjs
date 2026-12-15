@@ -88,3 +88,21 @@ test('every repair checks passing policies and rejects regressions and exhausted
   assert.ok(!(await searchRepairs(form, [scholarshipRule, conflicting])).candidates.length);
   assert.ok(!(await searchRepairs(form, rules, { maxNodes: 0 })).candidates.length);
 });
+
+test('respondent coverage preserves the first equivalent profile and excludes group columns', () => {
+  const lower = 17;
+  const years = age(`. >= ${lower} and . <= 19`);
+  const section = row('begin group', 'section');
+  const answer = row('select_one yn', 'answer', { required: 'yes', constraint: ' ' });
+  const form = workbook(years, section, answer, row('end group'));
+  const result = generateRespondents(buildModel(form));
+  assert.deepEqual(result.fields, [years[1], answer[1]]);
+  assert.deepEqual(result.outcomes.map(({ field, kind }) => [field, kind]), [
+    [years[1], 'visible'], [years[1], 'constraint_satisfied'], [section[1], 'visible'], [answer[1], 'visible'],
+  ]);
+  assert.deepEqual(result.respondents, [{ answers: { [years[1]]: lower, [answer[1]]: form.choices[1][1] },
+    covers: [...result.outcomes.keys()] }]);
+  const unsupported = generateRespondents(buildModel(workbook(row('decimal', 'unsupported'))));
+  assert.equal(unsupported.verdict, verdicts.unsupported);
+  assert.ok(!unsupported.respondents.length);
+});

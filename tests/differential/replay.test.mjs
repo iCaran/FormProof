@@ -5,6 +5,7 @@ import { inspect, isDeepStrictEqual } from 'node:util';
 import fc from 'fast-check';
 import { buildModel, evaluateApplicant, evaluateReplayApplicant, matchesRule, replayCandidate, verifyRule }
   from '../../packages/core/src/index.mjs';
+import { mutationMode, sampleSize } from '../fixtures/mutation-sample.mjs';
 
 const ageRow = ['integer', 'age', 'Age', '', 'yes', '. >= 17 and . <= 19'];
 const followupRow = ['select_one yn', 'followup', 'Follow-up', '${age} > 18', 'yes', ". = 'yes'"];
@@ -40,6 +41,7 @@ function disagreements(cases) {
     }
   }
   if (failures.length) {
+    if (mutationMode) assert.fail(inspect(failures[0]));
     const dump = inspect(failures, { depth: null, maxArrayLength: null, maxStringLength: null });
     appendFileSync(new URL('../../evidence/failures.md', import.meta.url),
       `\n## B6 evaluator disagreements\n\n${dump.split('\n').map(line => `    ${line}`).join('\n')}\n`);
@@ -73,7 +75,7 @@ test('replay and primary agree on SEMANTICS.md form examples', () => {
   ]);
 });
 
-test('replay and primary agree on 2,000 seeded applicants', () => {
+test('replay and primary agree on seeded applicants', () => {
   const generated = fc.sample(fc.record({
     age: fc.integer({ min: 16, max: 21 }), boundary: fc.integer({ min: 17, max: 20 }),
     operator: fc.constantFrom('=', '!=', '<', '<=', '>', '>='), grouped: fc.boolean(),
@@ -81,7 +83,7 @@ test('replay and primary agree on 2,000 seeded applicants', () => {
     followup: fc.constantFrom(undefined, 'yes', 'no', 'Yes'),
     constraint: fc.constantFrom('', ". = 'yes'", "not(. = 'no') and (. = 'yes' or . = 'no')",
       ". != 'no' or ${age} = 19"),
-  }), { seed: 63716, numRuns: 2000 });
+  }), { seed: 63716, numRuns: sampleSize(2000) });
 
   disagreements(generated.map(sample => {
     const field = [...followupRow];

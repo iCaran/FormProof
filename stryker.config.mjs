@@ -6,15 +6,17 @@ import { filesUnder, root } from './scripts/files.mjs';
 import { mutationThreshold } from './scripts/mutation-threshold.mjs';
 
 // See tests/MUTANTS.md for the measured baseline and its receipt.
-const baseline = 1452 / 2016 * 100;
-const startedAt = '2026-12-12T00:00:00+05:30';
+const baseline = 85;
+const startedAt = '2026-12-15T00:00:00+05:30';
 
 const execution = {
   mutate: ['packages/core/src/**/*.{ts,mjs}'],
   plugins: ['./scripts/mutation-runner.mjs'],
   testRunner: 'formproof-node',
   testFiles: ['tests/unit/expression.test.mjs', 'tests/unit/model.test.mjs', 'tests/unit/verify.test.mjs',
-    'tests/unit/b10.test.mjs', 'tests/unit/scholarship.test.mjs'],
+    'tests/unit/b10.test.mjs', 'tests/unit/scholarship.test.mjs',
+    ...['tests/property', 'tests/differential'].flatMap((directory) =>
+      filesUnder(directory).filter((file) => file.endsWith('.test.mjs')))],
   coverageAnalysis: 'all',
   timeoutMS: 10_000,
   concurrency: Math.min(8, Math.max(1, availableParallelism() - 1)),

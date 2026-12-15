@@ -3,6 +3,7 @@ import test from 'node:test';
 import fc from 'fast-check';
 import { analyzeRule, buildModel, evaluateApplicant, matchesRule } from '../../packages/core/src/index.mjs';
 import { row, workbook } from '../acceptance-draft/fixtures.mjs';
+import { sampleSize } from '../fixtures/mutation-sample.mjs';
 
 const operations = { '=': (a, b) => a === b, '!=': (a, b) => a !== b, '<': (a, b) => a < b,
   '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b };
@@ -33,5 +34,5 @@ test('integer class representatives agree with exhaustive legal, matching and vi
         assert.deepEqual(observe(xClasses.find((c) => c.lower <= x && x <= c.upper).representative,
           yClasses.find((c) => c.lower <= y && y <= c.upper).representative), expected);
       }
-    }), { seed: 491613, numRuns: 1000 });
+    }), { seed: 491613, numRuns: sampleSize(1000) });
 });

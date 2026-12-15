@@ -91,3 +91,75 @@ test('An open integer domain can extend an independent policy but cannot prove c
   assert.ok(inside.fields.includes(scholarshipRule.field));
 });
 
+test('policy text keeps both conjuncts, hidden visibility and the exact length limit', () => {
+  const text = 'If\t  ${age} >= 18 and route != local,\t followup  must\t be  hidden';
+  const policy = { ...scholarshipRule, visible: false, and: [{ field: 'route', operator: '!=', value: 'local' }] };
+  assert.deepEqual(parseRule(text.padStart(8192)), policy);
+  assert.deepEqual(parseRule(text.replace(',\t ', '  then  ')), policy);
+  assert.deepEqual(parseRule(text.replace(',\t ', ',')), policy);
+  assert.throws(() => parseRule(text.padStart(8193)), /Rule exceeds character limit/);
+  assert.throws(() => parseRule(`prefix ${text}`), /Expected when CONDITION/);
+  assert.throws(() => parseRule(text.replace(' and ', ' or ')), /Expected a comparison or a conjunction/);
+});
+
+test('verification rejects invalid budgets and measures time relative to the first clock reading', async () => {
+  const model = buildModel(scholarship('${age} >= 18'));
+  for (const maxNodes of [-1, 0.5, Infinity]) {
+    await assert.rejects(verifyRule(model, scholarshipRule, { maxNodes }), /Invalid search budget/);
+  }
+  for (const [maxTimeMs, clock] of [[-1, 0], [Infinity, 0], [1, NaN]]) {
+    await assert.rejects(verifyRule(model, scholarshipRule, { maxTimeMs, now: () => clock }), /Invalid search budget/);
+  }
+  const onTime = await verifyRule(model, scholarshipRule, { maxTimeMs: 1, now: () => 500 });
+  assert.equal(onTime.verdict, verdicts.verified);
+  let clock = 500;
+  const backwards = await verifyRule(model, scholarshipRule, { maxTimeMs: 1, now: () => clock-- });
+  assert.equal(backwards.reason, coverage.exhausted);
+  assert.ok(!backwards.visited);
+});
+
+test('open integer domains probe both neighbors and replay a legal witness at a bound', async () => {
+  for (const [constraint, relevant, operator, value, years] of [
+    ['. >= 100', '${age} < 100', '>', 100, 101], ['. <= -100', '${age} >= -100', '<', -100, -101],
+    ['. >= 100', '${age} < 100', '>=', 100, 100], ['. <= -100', '${age} > -100', '<=', -100, -101],
+  ]) {
+    const result = await verifyRule(buildModel(scholarship(relevant, constraint)), { ...scholarshipRule, operator, value });
+    assert.equal(result.verdict, verdicts.counterexample);
+    assert.deepEqual(result.counterexample.answers, { age: years });
+  }
+});
+
+test('a replayed witness traces visible predicates and omits unevaluated constraints', async () => {
+  const form = workbook(age('. = 18'), row('begin group', 'section', { relevant: '${age} > 18' }),
+    followup('${age} >= 18', { required: 'yes', constraint: ". = 'yes'" }), row('end group'),
+    row('integer', 'blank', { constraint: '  ' }));
+  const result = await verifyRule(buildModel(form), scholarshipRule);
+  assert.equal(result.verdict, verdicts.counterexample);
+  assert.deepEqual(result.counterexample.answers, { age: scholarshipRule.value });
+  const step = (rowNumber, column, columnIndex, visible) => ({ field: form.survey[rowNumber - 1][1],
+    source: `survey!${column}${rowNumber}`, expression: form.survey[rowNumber - 1][columnIndex], result: visible });
+  assert.deepEqual(result.counterexample.trace, [
+    step(2, 'D', 3, true), step(2, 'F', 5, true), step(3, 'D', 3, false), step(4, 'D', 3, null), step(6, 'D', 3, true),
+  ]);
+});
+
+test('form scan separates completed findings from open domains, unsupported input and partial work', () => {
+  const hidden = row('integer', 'hidden', { relevant: '${age} < 17' });
+  const blocked = row('integer', 'blocked', { required: 'yes', constraint: '. > 0 and . <= 0' });
+  const model = buildModel(workbook(age(), followup('${age} >= 18', { constraint: ". = 'yes'" }), hidden, blocked));
+  const result = checkForm(model);
+  assert.deepEqual(result.findings.map(({ kind, field }) => [kind, field]),
+    [['dead_end', blocked[1]], ['unreachable', hidden[1]], ['contradictory', blocked[1]]]);
+  assert.deepEqual(result.findings[0].prefix.trace.at(-1),
+    { field: blocked[1], source: `survey!D${model.nodes.size + 1}`, expression: blocked[3], result: true });
+  assert.ok(!checkForm(model, { maxNodes: 1 }).findings.length);
+  const unbounded = age('. >= 17');
+  const open = checkForm(buildModel(workbook(unbounded)));
+  assert.ok(!open.complete && !open.findings.length);
+  assert.deepEqual(open.incomplete, [unbounded[1]]);
+  const decimal = row('decimal', 'unsupported');
+  const unsupported = checkForm(buildModel(workbook(decimal)));
+  assert.ok(!unsupported.complete && !unsupported.findings.length);
+  assert.match(unsupported.issues[0].feature, new RegExp(`Unsupported type ${decimal[0]}`));
+});
+
