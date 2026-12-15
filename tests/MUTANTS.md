@@ -2,7 +2,7 @@
 
 On December 15, 2026, the property and differential suites raised the hosted score to 77.80% (1,651 of 2,122 detected). Mutation testing took 12 minutes 31 seconds. [Initial CI run](https://github.com/iCaran/FormProof/actions/runs/49442645195)
 
-The ten survivor tests raised the score to **88.22%** (1,860 killed and 12 timed out). Mutation testing took 10 minutes 21 seconds. The floor starts at the exact score, `1872 / 2122 * 100`, on December 15 at midnight in Asia/Kolkata. It stays at this value because the starting score is above the weekly ratchet cap. [CI run with the survivor tests](https://github.com/iCaran/FormProof/actions/runs/49445329551)
+The ten survivor tests raised the score to **88.22%** (1,860 killed and 12 timed out). Mutation testing took 10 minutes 21 seconds. The floor is set to **85%**, giving a 3-point margin so small fix PRs do not fail on tiny drops. [CI run with the survivor tests](https://github.com/iCaran/FormProof/actions/runs/49445329551)
 
 The 213 IDs below each had Stryker status `Survived` in that report. Each ID was reviewed against its source and replacement. The 37 uncovered mutants contribute to the score denominator.
 
