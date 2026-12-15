@@ -9,8 +9,9 @@ The mutation gate should measure the tests that verify engine behavior, includin
 ## Progress
 
 - [x] (2026-12-15) Added both test directories and a 32-case cap for seeded engine tests in mutation workers.
-- [ ] Open the draft PR and collect the first hosted score and JSON report.
-- [ ] Test the ten largest survivor groups, rerun CI, and record the dated floor and reviewed survivors.
+- [x] (2026-12-15) Opened draft PR #22. The first expanded-suite run detected 1,651 of 2,122 mutants and passed the full gate.
+- [x] (2026-12-15) Ranked the 391 survivors by behavior within each file and added tests for the ten largest groups.
+- [ ] Verify the added tests in CI, then record the final measured floor and reviewed survivors.
 
 ## Surprises & Discoveries
 
@@ -22,7 +23,7 @@ The previous hosted mutation step processed 2,122 mutants in 6 minutes 22 second
 
 ## Outcomes & Retrospective
 
-The previous floor remains in force pending the first CI measurement. The reset and survivor dispositions require the hosted report.
+The first expanded run printed `PASS evidence/receipts/A1.json` and spent 12 minutes 31 seconds on mutation testing. The ten targeted groups are workbook headers and source coordinates, survey rows and required flags, groups and question types, policy validation, policy text parsing, the search budget, answer choices and probes, witness and trace construction, form scans, and respondent coverage.
 
 ## Context and Orientation
 
@@ -30,7 +31,7 @@ The previous floor remains in force pending the first CI measurement. The reset 
 
 ## Plan of Work
 
-Use the hosted report's `Survived` entries to rank files by count. For each of the ten largest groups, trace the relevant code and add a focused assertion for an observable behavior. On the updated report, retain only survivor entries reviewed against their exact source change. Include the CI run and the detected and valid mutant counts so the floor can be reproduced at full precision.
+Use the hosted report's `Survived` entries to rank behavior groups within each source file by count. For each of the ten largest groups, trace the relevant code and add a focused assertion for an observable behavior. On the updated report, retain only survivor entries reviewed against their exact source change. Include the CI run and the detected and valid mutant counts so the floor can be reproduced at full precision.
 
 ## Concrete Steps
 

@@ -6,8 +6,8 @@ import { filesUnder, root } from './scripts/files.mjs';
 import { mutationThreshold } from './scripts/mutation-threshold.mjs';
 
 // See tests/MUTANTS.md for the measured baseline and its receipt.
-const baseline = 1452 / 2016 * 100;
-const startedAt = '2026-12-12T00:00:00+05:30';
+const baseline = 1651 / 2122 * 100;
+const startedAt = '2026-12-15T00:00:00+05:30';
 
 const execution = {
   mutate: ['packages/core/src/**/*.{ts,mjs}'],
