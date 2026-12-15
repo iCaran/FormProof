@@ -36,7 +36,9 @@ class NodeTestRunner {
 
   async execute(timeout, mutant) {
     const started = performance.now();
-    const worker = new Worker(new URL(import.meta.url), { workerData: { files: this.files, mutant }, execArgv: [] });
+    const worker = new Worker(new URL(import.meta.url), {
+      workerData: { files: this.files, mutant }, execArgv: [], env: { ...process.env, FORMPROOF_MUTATION: '1' },
+    });
     let timer;
     try {
       const result = await new Promise((resolveResult, reject) => {
@@ -52,7 +54,7 @@ class NodeTestRunner {
       const outcome = counts.passed === counts.tests ? { status: TestStatus.Success }
         : { status: TestStatus.Failed, failureMessage: failures.join('\n') };
       return { status: DryRunStatus.Complete, mutantCoverage, tests: [{ ...outcome,
-        id: 'core', name: 'Core unit tests', timeSpentMs: performance.now() - started }] };
+        id: 'core', name: 'Core unit, property and differential tests', timeSpentMs: performance.now() - started }] };
     } catch (error) {
       return { status: DryRunStatus.Error, errorMessage: String(error) };
     } finally {

@@ -14,7 +14,9 @@ const execution = {
   plugins: ['./scripts/mutation-runner.mjs'],
   testRunner: 'formproof-node',
   testFiles: ['tests/unit/expression.test.mjs', 'tests/unit/model.test.mjs', 'tests/unit/verify.test.mjs',
-    'tests/unit/b10.test.mjs', 'tests/unit/scholarship.test.mjs'],
+    'tests/unit/b10.test.mjs', 'tests/unit/scholarship.test.mjs',
+    ...['tests/property', 'tests/differential'].flatMap((directory) =>
+      filesUnder(directory).filter((file) => file.endsWith('.test.mjs')))],
   coverageAnalysis: 'all',
   timeoutMS: 10_000,
   concurrency: Math.min(8, Math.max(1, availableParallelism() - 1)),

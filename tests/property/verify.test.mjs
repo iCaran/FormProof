@@ -4,11 +4,12 @@ import fc from 'fast-check';
 import { buildModel, verifyRule } from '../../packages/core/src/index.mjs';
 import { generate, toWorkbook } from '../../packages/kernel/src/index.mjs';
 import { coverage, followup, row, scholarship, scholarshipRule, verdicts, workbook } from '../acceptance-draft/fixtures.mjs';
+import { sampleSize } from '../fixtures/mutation-sample.mjs';
 
 const small = fc.integer({ min: -2, max: 2 });
 const cases = fc.tuple(small, small, small, small, small, fc.boolean(), fc.boolean(), fc.boolean(), fc.boolean());
 
-test('Verifier and an exhaustive oracle agree on 1,000 seeded forms', async () => {
+test('Verifier and an exhaustive oracle agree on seeded forms', async () => {
   await fc.assert(fc.asyncProperty(cases, async ([lower, upper, threshold, gate, limit,
     always, required, disconnected, visible]) => {
     const model = buildModel(workbook(
@@ -40,7 +41,7 @@ test('Verifier and an exhaustive oracle agree on 1,000 seeded forms', async () =
     if (result.verdict === verdicts.counterexample) assert.ok(readback(result.counterexample.answers)?.matches);
     if (result.verdict === verdicts.verified) assert.ok(readback(result.match)?.matches && result.complete);
     if (result.verdict === verdicts.inconclusive) assert.equal(result.reason, coverage.noMatch);
-  }), { seed: 716804, numRuns: 1000 });
+  }), { seed: 716804, numRuns: sampleSize(1000) });
 });
 
 test('Verified requires completed work and supported rule dependencies', async () => {
@@ -58,7 +59,7 @@ test('Verified requires completed work and supported rule dependencies', async (
     const unsupported = await verifyRule(buildModel(scholarship(`contains(1, ${offset})`)), scholarshipRule, { maxNodes: cut });
     assert.equal(unsupported.verdict, verdicts.unsupported);
     assert.ok(unsupported.issues.some(({ feature, source }) => feature.includes('contains') && source.endsWith('D3')));
-  }), { seed: 716805 });
+  }), { seed: 716805, numRuns: sampleSize(100) });
 });
 
 test('the verifier returns the same verdict, work count and evidence on fresh models', async () => {
@@ -68,5 +69,5 @@ test('the verifier returns the same verdict, work count and evidence on fresh mo
       const freshRun = () => verifyRule(buildModel(structuredClone(workbook)), policy, limits);
       assert.deepEqual(await freshRun(), await freshRun());
     }
-  }), { seed: 716809, numRuns: 200 });
+  }), { seed: 716809, numRuns: sampleSize(200) });
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fc from 'fast-check';
 import { enumerate, generate, mutations, shrink } from '../../packages/kernel/src/index.mjs';
+import { sampleSize } from '../fixtures/mutation-sample.mjs';
 
 const comparison = (field, operator, value) => ({ kind: 'compare', field, operator, value });
 const rule = { conditions: [comparison('age', '>=', 18)], target: 'followup', visible: true };
@@ -68,5 +69,5 @@ test('shrinking preserves form and rule size bounds for each reduction', async (
       return true;
     });
     assert.deepEqual(reduced, previous);
-  }), { seed: 716808, numRuns: 200 });
+  }), { seed: 716808, numRuns: sampleSize(200) });
 });
