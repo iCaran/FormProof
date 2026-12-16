@@ -13,12 +13,9 @@ export function matchesRule(applicant: Applicant, rule: ConfirmedRule): boolean 
   });
 }
 
-/** Close over known relevance and legality dependencies. Disconnected nodes still need legal completions. */
-export function analyzeRule(model: FormModel, rule?: ConfirmedRule) {
-  const { nodes } = model;
-  const issues: Issue[] = [...model.issues];
-  const conditions = rule ? [rule, ...(rule.and ?? [])] : [];
-  for (const { field, operator, value } of conditions) {
+export function ruleBindingIssues({ nodes }: FormModel, rule: ConfirmedRule): Issue[] {
+  const issues: Issue[] = [];
+  for (const { field, operator, value } of [rule, ...(rule.and ?? [])]) {
     const node = nodes.get(field);
     const domain = node?.domain;
     const valid = domain?.kind === 'integer'
@@ -28,13 +25,18 @@ export function analyzeRule(model: FormModel, rule?: ConfirmedRule) {
         (operator === '=' || operator === '!=');
     if (!valid) issues.push({ feature: 'Invalid antecedent', source: node?.type.source ?? 'rule.field' });
   }
-  if (rule) {
-    const target = nodes.get(rule.target);
-    if (!target || target.domain.kind === 'text') {
-      issues.push({ feature: 'Invalid target', source: target?.type.source ?? 'rule.target' });
-    }
+  const target = nodes.get(rule.target);
+  if (!target || target.domain.kind === 'text') {
+    issues.push({ feature: 'Invalid target', source: target?.type.source ?? 'rule.target' });
   }
+  return issues;
+}
 
+/** Close over known relevance and legality dependencies. Disconnected nodes still need legal completions. */
+export function analyzeRule(model: FormModel, rule?: ConfirmedRule) {
+  const { nodes } = model;
+  const issues = [...model.issues, ...(rule ? ruleBindingIssues(model, rule) : [])];
+  const conditions = rule ? [rule, ...(rule.and ?? [])] : [];
   const neighbors = new Map([...nodes.keys()].map((name) => [name, new Set<string>()]));
   const constants = new Map([...nodes.keys()].map((name) => [name, new Set<number>()]));
   const link = (from: string, to: string) => {
