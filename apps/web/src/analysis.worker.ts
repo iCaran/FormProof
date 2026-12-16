@@ -105,8 +105,9 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
       return (before?.text || after?.text) && (before?.text !== after?.text || before?.source !== after?.source) ? [{ before, after }] : [];
     })) : [];
   const replay = parsed && applicant && replayCandidate(model, parsed, applicant);
-  const prior = replay && (!replay.legal ? 'The previous applicant is no longer legal.' : !replay.matches ?
-    'The previous applicant is outside this policy.' : replay.visible === parsed?.visible ?
+  const prior = replay && (replay.unresolved ? 'Could not determine if the previous applicant is legal.' :
+    !replay.legal ? 'The previous applicant is no longer legal.' : !replay.matches ?
+      'The previous applicant is outside this policy.' : replay.visible === parsed?.visible ?
       'The previous applicant now meets the policy.' : 'The previous applicant still violates the policy.');
   return { book, rule: needsConfirmation ? undefined : rule, unconfirmedRule: needsConfirmation ? rule : undefined,
     target: parsed?.target, fields, scope: scope.cone, issues,

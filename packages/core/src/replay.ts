@@ -71,19 +71,19 @@ function acceptsValue(node: FormNode, value: Value): boolean {
 }
 
 /** Settle visibility in dependency order, then validate the completed answer set. */
-export function evaluateReplayApplicant(model: FormModel, supplied: ReadonlyMap<string, Value>): Applicant | null {
-  if (model.issues.length || [...supplied.keys()].some((name) => !model.nodes.has(name))) return null;
-  const schedule = new Map<string, { relevant: Program; constraint: Program; waiting: Set<string> }>();
+function assessReplayApplicant(model: FormModel, supplied: ReadonlyMap<string, Value>): Applicant | 'unresolved' | null {
+  if (model.issues.length) return 'unresolved';
+  if ([...supplied.keys()].some((name) => !model.nodes.has(name))) return null;
+  const schedule = new Map<string, { relevant: Program; waiting: Set<string> }>();
   const dependents = new Map<string, string[]>();
   const ready: string[] = [];
   for (const [name, node] of model.nodes) {
-    if ([node.issues, node.relevant.issues, node.constraint.issues].some((issues) => issues.length)) return null;
+    if (node.issues.length || node.relevant.issues.length) return 'unresolved';
     const relevant = compile(node.relevant.tree);
-    const constraint = compile(node.constraint.tree);
     const waiting = new Set(relevant.reads);
     if (node.parent) waiting.add(node.parent.name);
-    if ([...waiting, ...constraint.reads].some((source) => !model.nodes.has(source))) return null;
-    schedule.set(name, { relevant, constraint, waiting });
+    if ([...waiting].some((source) => !model.nodes.has(source))) return 'unresolved';
+    schedule.set(name, { relevant, waiting });
     if (!waiting.size) ready.push(name);
     for (const source of waiting) {
       const followers = dependents.get(source) ?? [];
@@ -98,7 +98,7 @@ export function evaluateReplayApplicant(model: FormModel, supplied: ReadonlyMap<
     const node = model.nodes.get(name)!;
     const parentVisible = !node.parent || visibility.get(node.parent.name) === true;
     const visible = parentVisible && run(schedule.get(name)!.relevant, answers);
-    if (visible === null) return null;
+    if (visible === null) return 'unresolved';
     visibility.set(name, visible);
     if (node.domain.kind !== 'group') answers.set(name, visible ? supplied.get(name) ?? Empty : Inactive);
     for (const follower of dependents.get(name) ?? []) {
@@ -107,26 +107,37 @@ export function evaluateReplayApplicant(model: FormModel, supplied: ReadonlyMap<
       if (!waiting.size) ready.push(follower);
     }
   }
-  if (visibility.size !== model.nodes.size) return null;
+  if (visibility.size !== model.nodes.size) return 'unresolved';
 
+  let unresolved = false;
   for (const [name, node] of model.nodes) {
     const value = supplied.get(name);
     if (node.domain.kind === 'group' || !visibility.get(name)) {
       if (supplied.has(name)) return null;
     } else if (value === undefined) {
       if (node.required) return null;
-    } else if (!acceptsValue(node, value) || run(schedule.get(name)!.constraint, answers, value) !== true) {
-      return null;
+    } else {
+      if (!acceptsValue(node, value)) return null;
+      const valid = node.constraint.issues.length ? null : run(compile(node.constraint.tree), answers, value);
+      if (valid === false) return null;
+      if (valid === null) unresolved = true;
     }
   }
-  return { answers, visibility };
+  return unresolved ? 'unresolved' : { answers, visibility };
+}
+
+export function evaluateReplayApplicant(model: FormModel, supplied: ReadonlyMap<string, Value>): Applicant | null {
+  const applicant = assessReplayApplicant(model, supplied);
+  return applicant === 'unresolved' ? null : applicant;
 }
 
 export const replayVersion = 'formproof-replay/1';
 
 export function replayCandidate(model: FormModel, rule: ConfirmedRule, supplied: Readonly<Record<string, Value>>) {
-  const applicant = evaluateReplayApplicant(model, new Map(Object.entries(supplied)));
-  if (!applicant) return { legal: false, matches: false, visible: false, answers: {}, engineVersion: replayVersion };
+  const applicant = assessReplayApplicant(model, new Map(Object.entries(supplied)));
+  if (!applicant || applicant === 'unresolved') {
+    return { legal: false, unresolved: applicant === 'unresolved', matches: false, visible: false, answers: {}, engineVersion: replayVersion };
+  }
 
   const matches = ({ field, operator, value }: RuleCondition) => applicant.visibility.get(field) === true &&
     compare(applicant.answers.get(field), operator, value) === true;

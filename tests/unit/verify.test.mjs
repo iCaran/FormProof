@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildModel, checkForm, parseRule, replayCandidate, verifyRule } from '../../packages/core/src/index.mjs';
+import { buildModel, checkForm, evaluateApplicant, parseRule, replayCandidate, verifyRule } from '../../packages/core/src/index.mjs';
 import { age, coverage, followup, row, scholarship, scholarshipExpectations, scholarshipRule, verdicts, workbook } from '../acceptance-draft/fixtures.mjs';
 
 const originalAnswers = scholarshipExpectations.original.answers;
@@ -13,6 +13,33 @@ test('Policy text binds typed comparisons and consumes the whole statement', () 
   for (const invalid of [text + ' later', text.replace('18', '018'), text.replace('18', '18 and')]) {
     assert.throws(() => parseRule(invalid), SyntaxError);
   }
+});
+
+test('Replay evaluates an unsupported constraint only for a visible, type-correct answer', () => {
+  const replay = (answers, fields = {}) => {
+    const seats = row('integer', 'seats', { constraint: '. mod 2 = 0', ...fields });
+    const model = buildModel(workbook(age(), seats, followup('${age} > 18')));
+    return { primary: () => evaluateApplicant(model, new Map(Object.entries(answers))),
+      replay: replayCandidate(model, scholarshipRule, answers) };
+  };
+  const answered = { ...originalAnswers, seats: 0 };
+  const { primary, replay: blank } = replay(originalAnswers);
+  assert.equal(blank.legal, Boolean(primary()));
+  assert.ok(blank.matches && !blank.visible);
+  assert.deepEqual(blank.answers, originalAnswers);
+  const unresolved = replay(answered);
+  assert.throws(unresolved.primary, /Unsupported/u);
+  assert.ok(!unresolved.replay.legal && unresolved.replay.unresolved);
+  for (const invalid of [
+    replay(originalAnswers, { required: 'yes' }),
+    replay({ ...answered, seats: '0' }),
+    replay(answered, { relevant: '${age} > 18' }),
+  ]) {
+    assert.equal(invalid.replay.legal, Boolean(invalid.primary()));
+    assert.ok(!invalid.replay.unresolved);
+  }
+  const inactive = replay(originalAnswers, { relevant: '${age} > 18' });
+  assert.equal(inactive.replay.legal, Boolean(inactive.primary()));
 });
 
 test('A replayed applicant has source-linked trace and rejected replay suppresses it', async () => {
