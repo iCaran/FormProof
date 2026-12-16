@@ -6,7 +6,7 @@ import { analyze } from '../../apps/web/src/analysis.worker.ts';
 import { renderReport } from '../../apps/cli/src/report.mjs';
 import { respondentsCsv, verifyRule, buildModel } from '../../packages/core/src/index.mjs';
 import { scholarship, scholarshipRule, verdicts } from '../acceptance-draft/fixtures.mjs';
-import { archive, inline, sheet } from '../fixtures/hostile-workbook.mjs';
+import { archive, inline, relationship, rels, sheet, surveyHeaders } from '../fixtures/hostile-workbook.mjs';
 
 test('upload and ZIP metadata bounds reject before reading or inflating hostile content', async () => {
   let reads = 0;
@@ -14,12 +14,41 @@ test('upload and ZIP metadata bounds reject before reading or inflating hostile 
   assert.ok(!reads);
   for (const [file, reason] of [
     [archive([], [], { size: 1024 * 1024 + 1 }), /oversized/u],
-    [archive([], Array.from({ length: 125 }, (_, i) => [`part${i}.xml`, '<x/>'])), /directory/u],
+    [archive([], Array.from({ length: 124 }, (_, i) => [`part${i}.xml`, '<x/>'])), /directory/u],
     [archive([], [['xl/worksheets/s1.xml', '<x/>']]), /duplicate/u],
     [archive([], [['../escape.xml', '<x/>']]), /Unsupported/u],
     [archive([], [], { size: 1 }), /expansion size/u],
     [archive([], [], { checksum: 0 }), /integrity/u],
   ]) await assert.rejects(importWorkbook(file), reason);
+});
+
+test('T04 | workbook and worksheet identities come from package relationships', async (t) => {
+  const rootPart = '_rels/.rels', workbookPart = 'xl/_rels/workbook.xml.rels';
+  const officeDocument = relationship('r1', 'officeDocument', 'xl/workbook.xml');
+  const worksheet = relationship('r1', 'worksheet', 'worksheets/s1.xml');
+  const survey = [surveyHeaders];
+  assert.deepEqual((await importWorkbook(archive())).survey, survey);
+  assert.deepEqual((await importWorkbook(archive([
+    [rootPart, rels(relationship('r1', 'officeDocument', '/xl/workbook.xml'))],
+    [workbookPart, rels(relationship('r1', 'worksheet', '/xl/worksheets/s1.xml'))],
+  ]))).survey, survey);
+
+  for (const [name, part, xml, reason] of [
+    ['missing package relationship part', rootPart, null, /office-document/u],
+    ['missing office-document role', rootPart, rels(relationship('r1', 'customXml', 'xl/workbook.xml')), /office-document/u],
+    ['conflicting workbook path', rootPart, rels(relationship('r1', 'officeDocument', 'xl/worksheets/s1.xml')), /workbook target/u],
+    ['multiple office-document relationships', rootPart, rels(officeDocument, relationship('r2', 'officeDocument', 'xl/alternate.xml')), /office-document/u],
+    ['conflicting package relationship ID', rootPart, rels(officeDocument, relationship('r1', 'customXml', 'xl/alternate.xml')), /Duplicate package relationship/u],
+    ['missing sheet relationship', workbookPart, rels(), /worksheet target/u],
+    ['missing worksheet type', workbookPart, rels('<Relationship Id="r1" Target="worksheets/s1.xml"/>'), /worksheet relationship type/u],
+    ['wrong worksheet type', workbookPart, rels(relationship('r1', 'sharedStrings', 'worksheets/s1.xml')), /worksheet relationship type/u],
+    ['foreign relationship namespace', workbookPart, rels(worksheet).replace('http://schemas.openxmlformats.org/package/2006/relationships', 'urn:unrelated'), /relationship namespace/u],
+  ]) {
+    await t.test(name, async () => {
+      await assert.rejects(importWorkbook(archive([[part, xml]])), reason);
+      await assert.rejects(importWorkbook(archive([[part, xml], ['xl/worksheets/s1.xml', '<worksheet>']])), reason);
+    });
+  }
 });
 
 test('XML, relationships, sparse addresses and hidden formulas fail closed', async () => {
@@ -29,8 +58,8 @@ test('XML, relationships, sparse addresses and hidden formulas fail closed', asy
     ['xl/worksheets/s1.xml', sheet('<row r="1001"/>'), /row/u],
     ['xl/worksheets/s1.xml', sheet('<row r="1"><c r="BM1"/></row>'), /column/u],
     ['xl/worksheets/s1.xml', sheet('<row r="1"><c r="A1" t="s"><v>1</v></c></row>'), /shared string/u],
-    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship TargetMode="External" Target="https://invalid.test"/></Relationships>', /External/u],
-    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="r1" Target="../escape.xml"/></Relationships>', /target/u],
+    ['xl/_rels/workbook.xml.rels', rels('<Relationship TargetMode="External" Target="https://invalid.test"/>'), /External/u],
+    ['xl/_rels/workbook.xml.rels', rels(relationship('r1', 'worksheet', '../escape.xml')), /target/u],
     ['[Content_Types].xml', '<Types><Override ContentType="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/></Types>', /Active/u],
   ]) await assert.rejects(importWorkbook(archive([[part, text]])), reason);
   for (const cache of ['', '<v>18</v>']) {
