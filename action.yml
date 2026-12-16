@@ -10,9 +10,17 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Read Node.js version
+      id: node-version
+      shell: pwsh
+      env:
+        FORMPROOF_NODE_VERSION_FILE: ${{ github.action_path }}/.node-version
+      run: |
+        $version = (Get-Content -Raw -LiteralPath $env:FORMPROOF_NODE_VERSION_FILE).Trim()
+        "node-version=$version" >> $env:GITHUB_OUTPUT
     - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
       with:
-        node-version-file: ${{ github.action_path }}/.node-version
+        node-version: ${{ steps.node-version.outputs.node-version }}
         package-manager-cache: false
     - name: Install build dependencies
       shell: pwsh
