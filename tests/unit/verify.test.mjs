@@ -175,6 +175,27 @@ test('An open integer domain can extend an independent policy but cannot prove c
   assert.ok(inside.fields.includes(scholarshipRule.field));
 });
 
+test('Unconditional groups preserve independent legal completions and real sibling dependencies', async () => {
+  for (const groups of [[], ['outer'], ['outer', 'inner']]) {
+    const wrap = (serialConstraint = '') => workbook(
+      ...groups.map((name) => row('begin group', name)),
+      age(), followup(), row('integer', 'serial', { required: 'yes', constraint: serialConstraint }),
+      ...groups.map(() => row('end group')),
+    );
+    const model = buildModel(wrap());
+    const result = await verifyRule(model, scholarshipRule);
+    const layout = groups.join('/') || 'flat';
+    assert.equal(result.verdict, verdicts.verified, layout);
+    assert.ok(Number.isInteger(result.match.serial), layout);
+    const applicant = evaluateApplicant(model, new Map(Object.entries(result.match)));
+    assert.equal(applicant?.visibility.get(scholarshipRule.target), scholarshipRule.visible, layout);
+
+    const dependent = await verifyRule(buildModel(wrap('. = 1 and ${age} < 18')), scholarshipRule);
+    assert.equal(dependent.verdict, verdicts.inconclusive, layout);
+    assert.equal(dependent.reason, coverage.noMatch, layout);
+  }
+});
+
 test('policy text keeps both conjuncts, hidden visibility and the exact length limit', () => {
   const text = 'If\t  ${age} >= 18 and route != local,\t followup  must\t be  hidden';
   const policy = { ...scholarshipRule, visible: false, and: [{ field: 'route', operator: '!=', value: 'local' }] };

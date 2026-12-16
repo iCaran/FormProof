@@ -148,8 +148,9 @@ function encloses(group: FormNode | undefined, node: FormNode): boolean {
 
 export type Applicant = { answers: ReadonlyMap<string, Answer>; visibility: ReadonlyMap<string, boolean> };
 
-export function isVisible(node: FormNode, { answers, visibility }: Applicant): boolean {
-  if (node.parent && visibility.get(node.parent.name) !== true) return false;
+export function isVisible(node: FormNode, { answers, visibility }: Applicant,
+  alwaysVisibleGroups?: ReadonlySet<string>): boolean {
+  if (node.parent && !(visibility.get(node.parent.name) ?? alwaysVisibleGroups?.has(node.parent.name))) return false;
   const { tree, issues, cell } = node.relevant;
   if (!tree || issues.length) throw new Error(`Unsupported at ${cell.source}`);
   return evaluateExpression(tree, answers);
