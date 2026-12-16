@@ -85,7 +85,7 @@ test('The standalone CLI emits a verdict only for an imported workbook and a bou
   const unsupported = archive([['xl/worksheets/s1.xml', sheet(
     `<row r="1">${inline('A1', 'type')}${inline('B1', 'name')}${inline('C1', 'relevant')}</row>` +
     `<row r="2">${inline('A2', 'integer')}${inline('B2', 'age')}</row>` +
-    `<row r="3">${inline('A3', 'integer')}${inline('B3', 'followup')}${inline('C3', '${missing} = 1')}</row>`,
+    `<row r="3">${inline('A3', 'integer')}${inline('B3', 'followup')}${inline('C3', '${age} &gt;= 18')}</row>`,
   )]]);
   writeFileSync(join(cwd, 'unsupported.xlsx'), new Uint8Array(await unsupported.arrayBuffer()));
 
@@ -113,7 +113,7 @@ test('The standalone CLI emits a verdict only for an imported workbook and a bou
     assert.ok(status > 0);
     const report = JSON.parse(stdout);
     assert.equal(report.verdict, verdicts.unsupported);
-    assert.ok(report.issues.some(({ source, feature }) => source === 'survey!C3' && feature.includes('missing')));
+    assert.ok(report.issues.some(({ source, feature }) => source === 'survey!C3' && /source may be empty or inactive/iu.test(feature)));
   });
 });
 
