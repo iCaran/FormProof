@@ -1,6 +1,8 @@
 import { SaxesParser } from 'saxes';
 import type { ImportedForm } from '../../../packages/core/src/model.ts';
 
+const officeRelationships = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const packageRelationshipNamespace = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const limit = 1024 * 1024;
 const decoder = new TextDecoder('utf-8', { fatal: true });
 function requirePart(test: unknown, message: string): asserts test {
@@ -59,7 +61,7 @@ async function unzip(file: File) {
   } };
 }
 
-function parse(xml: string, open: (path: string, get: (name: string) => string) => void,
+function parse(xml: string, open: (path: string, get: (name: string) => string, namespace: string) => void,
   close?: (path: string) => void, content?: (path: string, value: string) => void) {
   const stack: string[] = [];
   const parser = new SaxesParser({ xmlns: true });
@@ -67,8 +69,8 @@ function parse(xml: string, open: (path: string, get: (name: string) => string) 
   parser.on('opentag', (tag) => {
     requirePart(stack.push(tag.local) <= 32, 'Workbook XML exceeds the nesting limit.');
     open(stack.join('/'), (name) => name === 'r:id' ? Object.values(tag.attributes).find(({ local, uri }) =>
-      local === 'id' && uri === 'http://schemas.openxmlformats.org/officeDocument/2006/relationships')?.value ?? '' :
-      tag.attributes[name]?.value ?? '');
+      local === 'id' && uri === officeRelationships)?.value ?? '' :
+      tag.attributes[name]?.value ?? '', tag.uri);
   });
   parser.on('closetag', () => { close?.(stack.join('/')); stack.pop(); });
   parser.on('text', (value) => content?.(stack.join('/'), value));
@@ -81,26 +83,46 @@ export async function importWorkbook(file: File): Promise<ImportedForm> {
   parse(await zip.read('[Content_Types].xml'), (_path, attr) => {
     requirePart(!/macroenabled|vba|activex/iu.test(attr('ContentType')), 'Active workbook content is unsupported.');
   });
-  const sheets = new Map<string, string>(), relationships = new Map<string, string>();
-  parse(await zip.read('xl/workbook.xml'), (path, attr) => {
+  type Relationship = { type: string; part: string };
+  const packageRelationships = new Map<string, Relationship>();
+  const workbookRelationships = new Map<string, Relationship>();
+  for (const name of zip.names.filter((name) => name.endsWith('.rels'))) {
+    const root = name === '_rels/.rels';
+    const relationships = root ? packageRelationships : name === 'xl/_rels/workbook.xml.rels' ? workbookRelationships : undefined;
+    parse(await zip.read(name), (path, attr, namespace) => {
+      if (relationships && (path === 'Relationships' || path === 'Relationships/Relationship')) {
+        requirePart(namespace === packageRelationshipNamespace, 'Invalid package relationship namespace.');
+      }
+      if (path !== 'Relationships/Relationship') return;
+      requirePart(attr('TargetMode').toLowerCase() !== 'external', 'External workbook relationships are unsupported.');
+      if (!relationships) return;
+      const id = attr('Id'), target = attr('Target');
+      requirePart(id && !relationships.has(id), root ? 'Duplicate package relationship.' : 'Duplicate workbook relationship.');
+      const part = target.startsWith('/') ? target.slice(1) : (root ? '' : 'xl/') + target;
+      relationships.set(id, { type: attr('Type'), part });
+    });
+  }
+
+  const [officeDocument, conflict] = [...packageRelationships.values()].filter(({ type }) =>
+    type === `${officeRelationships}/officeDocument`);
+  requirePart(officeDocument && !conflict, 'Package must have exactly one office-document relationship.');
+  requirePart(officeDocument.part === 'xl/workbook.xml', 'Unsupported workbook target.');
+
+  const sheets = new Map<string, string>();
+  parse(await zip.read(officeDocument.part), (path, attr) => {
     if (path === 'workbook/sheets/sheet') {
       const name = attr('name').toLowerCase();
       requirePart(name && !sheets.has(name), 'Invalid or duplicate worksheet name.');
       sheets.set(name, attr('r:id'));
     }
   });
-  for (const name of zip.names.filter((name) => name.endsWith('.rels'))) parse(await zip.read(name), (path, attr) => {
-    if (path !== 'Relationships/Relationship') return;
-    requirePart(attr('TargetMode').toLowerCase() !== 'external', 'External workbook relationships are unsupported.');
-    if (name !== 'xl/_rels/workbook.xml.rels') return;
-    const id = attr('Id'), target = attr('Target');
-    requirePart(id && !relationships.has(id), 'Duplicate workbook relationship.');
-    relationships.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
-  });
   const parts = new Map<string, string>();
   for (const [name, id] of sheets) {
-    const part = relationships.get(id);
-    requirePart(part && /^xl\/worksheets\/[\w.-]+\.xml$/u.test(part) && zip.names.includes(part) && !parts.has(part), 'Invalid worksheet target.');
+    const relationship = workbookRelationships.get(id);
+    requirePart(relationship, 'Invalid worksheet target.');
+    requirePart(relationship.type === `${officeRelationships}/worksheet`, 'Invalid worksheet relationship type.');
+    const { part } = relationship;
+    requirePart(/^xl\/worksheets\/[\w.-]+\.xml$/u.test(part) && zip.names.includes(part) && !parts.has(part), 'Invalid worksheet target.');
     parts.set(part, name);
   }
   const strings: string[] = [];

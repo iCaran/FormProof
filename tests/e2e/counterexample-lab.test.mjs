@@ -8,7 +8,7 @@ import axe from 'axe-core';
 import { chromium } from 'playwright-core';
 import { columnName } from '../../packages/core/src/model.ts';
 import { age, followup, row, scholarship, workbook } from '../acceptance-draft/fixtures.mjs';
-import { archive, inline, sheet } from '../fixtures/hostile-workbook.mjs';
+import { archive, inline, relationship, rels, sheet } from '../fixtures/hostile-workbook.mjs';
 
 const lab = 'http://formproof.test';
 const receipts = 'evidence/receipts/browser';
@@ -203,7 +203,9 @@ function worksheet(rows) {
 async function revisionFile(name, { survey, choices }) {
   const file = archive([
     ['xl/workbook.xml', '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="survey" r:id="r1"/><sheet name="choices" r:id="r2"/></sheets></workbook>'],
-    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="r1" Target="worksheets/s1.xml"/><Relationship Id="r2" Target="worksheets/s2.xml"/></Relationships>'],
+    ['xl/_rels/workbook.xml.rels', rels(
+      relationship('r1', 'worksheet', 'worksheets/s1.xml'), relationship('r2', 'worksheet', 'worksheets/s2.xml'),
+    )],
     ['xl/worksheets/s1.xml', worksheet(survey)],
   ], [['xl/worksheets/s2.xml', worksheet(choices)]]);
   return { name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
