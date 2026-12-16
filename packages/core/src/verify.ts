@@ -75,7 +75,7 @@ function walk(model: FormModel, scope: Scope, names: readonly string[], budget: 
   const incomplete = new Set<string>();
   const enter = (index: number) => {
     const node = model.nodes.get(names[index])!;
-    const visible = isVisible(node, applicant);
+    const visible = isVisible(node, applicant, scope.alwaysVisibleGroups);
     const open = visible && scope.integerClasses.has(node.name) && !scope.integerClasses.get(node.name);
     if (open) incomplete.add(node.name);
     applicant.visibility.set(node.name, visible);

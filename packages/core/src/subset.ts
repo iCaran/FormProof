@@ -43,8 +43,11 @@ export function analyzeRule(model: FormModel, rule?: ConfirmedRule) {
     neighbors.get(to)!.add(from);
   };
   for (const { field, value } of conditions) if (typeof value === 'number') constants.get(field)?.add(value);
+  const alwaysVisibleGroups = new Set<string>();
   for (const node of nodes.values()) {
-    if (node.parent) link(node.name, node.parent.name);
+    // Only a parent that can hide descendants couples their visibility and legality.
+    if (node.parent && !alwaysVisibleGroups.has(node.parent.name)) link(node.name, node.parent.name);
+    else if (node.domain.kind === 'group' && node.relevant.tree?.kind === 'true') alwaysVisibleGroups.add(node.name);
     for (const part of [node.relevant, node.constraint]) {
       if (!part.tree) continue;
       for (const { source, constant } of comparisons(part.tree)) {
@@ -88,5 +91,5 @@ export function analyzeRule(model: FormModel, rule?: ConfirmedRule) {
   }
   for (const name of completion) componentByName.get(name)!.push(name);
   const components = [...new Set(componentByName.values())];
-  return { supported: true, cone, completion, components, fixedBlank, integerClasses, constants } as const;
+  return { supported: true, cone, completion, components, alwaysVisibleGroups, fixedBlank, integerClasses, constants } as const;
 }
