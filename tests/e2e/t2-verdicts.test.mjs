@@ -25,6 +25,31 @@ test('T2-01 | Browser verdicts name the replay engine that ran (S16–S17)', asy
   assert.ok(!corrected.result.replayEngines.length);
 });
 
+test('T2-03 P1 | Revising a skipped constraint cannot make a blank optional answer illegal (S06, S18)', async () => {
+  const original = book(workbook(age(), followup('${age} > 18'), row('integer', 'seats')));
+  const applicant = scholarshipExpectations.original.answers;
+  const compare = (constraint) => check(workbook(age(), followup(), row('integer', 'seats', { constraint })),
+    { previous: original, applicant });
+  const blank = await compare('');
+  assert.match(blank.prior, /meets the policy/iu);
+  // No seats answer was entered. Even an expression outside FP-1 has no validation work here.
+  const revised = await compare('. mod 2 = 0');
+  assert.equal(revised.prior, blank.prior);
+});
+
+test('T2-03 | A supplied optional answer distinguishes unresolved replay from an illegal submission', async () => {
+  const previous = book(workbook(age(), followup('${age} > 18'), row('integer', 'seats')));
+  const applicant = { ...scholarshipExpectations.original.answers, seats: 2 };
+  const compare = (constraint) => check(workbook(age(), followup(), row('integer', 'seats', { constraint })),
+    { previous, applicant });
+  const unresolved = await compare('. mod 2 = 0');
+  const legal = await compare('. = 2');
+  const illegal = await compare('. = 3');
+  assert.match(unresolved.prior, /could not determine if the previous applicant is legal/iu);
+  assert.match(legal.prior, /meets the policy/iu);
+  assert.match(illegal.prior, /no longer legal/iu);
+});
+
 test('T2-04 P0 | Replacing a select target with an integer requires fresh confirmation before a verdict (AC-5.2)', async () => {
   const previous = book(scholarship());
   const compatible = await check(workbook(age(), followup()), { previous });

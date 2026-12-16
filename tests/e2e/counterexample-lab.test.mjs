@@ -212,6 +212,21 @@ async function revisionFile(name, { survey, choices }) {
     buffer: Buffer.from(await file.arrayBuffer()) };
 }
 
+journey('optional-constraint-replay', 'Replay a blank optional answer after its constraint changes', async (page, audit) => {
+  const original = workbook(age(), followup('${age} > 18'), row('integer', 'seats'));
+  const revised = workbook(age(), followup(), row('integer', 'seats', { constraint: '. mod 2 = 0' }));
+  await upload(page, await revisionFile('optional-seats.xlsx', original), 'Upload XLSX');
+  await page.getByRole('textbox', { name: 'Visibility policy' }).fill('When age >= 18 then followup must be visible');
+  await keyboard(page, 'Confirm & check');
+  await page.getByText('age = 18', { exact: true }).waitFor();
+  await keyboard(page, 'View repair');
+  await upload(page, await revisionFile('optional-seats-revised.xlsx', revised), 'Upload revised XLSX');
+  await revisionVerdict(page, 'Verified').waitFor();
+  await page.getByRole('dialog').getByText('The previous applicant now meets the policy.').waitFor();
+  await audit('optional constraint replay');
+  await page.screenshot({ path: `${receipts}/optional-constraint-replay.png`, fullPage: true });
+});
+
 journey('revision-confirmation', 'Keep confirmation across row moves and re-confirm changed policy fields', async (page, audit) => {
   const policy = 'When age >= 18 then followup must be visible';
   const editor = page.getByRole('textbox', { name: 'Visibility policy' });
