@@ -16,7 +16,7 @@ const examples = {
 } as const;
 type Demo = keyof typeof examples;
 
-export type Book = { name: string; form: ImportedForm; demo?: Demo };
+export type Book = { name: string; form: ImportedForm; demo?: Demo; sha256?: string };
 export type Request = { file?: File; demo?: Demo; book?: Book; rule?: string; repair?: RepairEdit[]; suggest?: boolean; previous?: Book;
   applicant?: Record<string, string | number> };
 
@@ -37,6 +37,9 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
   if (rule !== undefined && (typeof rule !== 'string' || rule.length > 8192)) throw new Error('Invalid rule.');
   for (const input of [book, previous]) if (input) {
     if (typeof input.name !== 'string' || input.name.length > 1024) throw new Error('Invalid workbook name.');
+    if (input.sha256 !== undefined && (typeof input.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(input.sha256))) {
+      throw new Error('Invalid workbook SHA-256.');
+    }
     assertImportedForm(input.form);
   }
   if (repair && (!Array.isArray(repair) || repair.length > 2 || repair.some((edit) => !edit ||
@@ -45,7 +48,12 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
     [edit.before, edit.after].some((text) => typeof text !== 'string' || text.length > 8192)))) {
     throw new Error('Invalid repair.');
   }
-  if (file) book = { name: file.name, form: await importWorkbook(file) };
+  if (file) {
+    const form = await importWorkbook(file);
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    book = { name: file.name, form, sha256 };
+  }
   if (demo) {
     const [field, label, target, targetLabel, cutoff] = examples[demo];
     const visible = demo !== 'Library membership';
@@ -60,7 +68,7 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
   if (!book) throw new Error('Open a workbook first.');
   if (repair && book.demo) {
     previous = book;
-    book = { ...book, name: `${book.demo} (revised).xlsx`, form: applyRepair(book.form, repair) };
+    book = { name: `${book.demo} (revised).xlsx`, demo: book.demo, form: applyRepair(book.form, repair) };
   }
   assertImportedForm(book.form);
   const model = buildModel(book.form);
@@ -101,8 +109,9 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
     'The previous applicant is outside this policy.' : replay.visible === parsed?.visible ?
       'The previous applicant now meets the policy.' : 'The previous applicant still violates the policy.');
   return { book, rule: needsConfirmation ? undefined : rule, unconfirmedRule: needsConfirmation ? rule : undefined,
-    target: parsed?.target, fields, scope: scope.cone, issues, result, profiles, budget, changes, prior,
-    priorReplayEngine: replay ? replay.engineVersion : undefined, repairs };
+    target: parsed?.target, fields, scope: scope.cone, issues,
+    result: result && { ...result, workbookSha256: book.sha256 }, profiles, budget, changes, prior,
+    priorReplayEngine: replay ? replay.engineVersion : undefined, priorWorkbookSha256: replay ? book.sha256 : undefined, repairs };
 }
 
 export type Snapshot = Awaited<ReturnType<typeof analyze>>;

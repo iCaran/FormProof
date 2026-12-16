@@ -26,11 +26,11 @@ test('real worker bounds hostile messages, recovers, and renders workbook labels
   page.setDefaultTimeout(4000);
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url()), asset = url.pathname.slice(1) || 'index.html';
-    if (url.origin === 'http://formproof.test' && /^[\w.-]+\.(html|css|js)$/u.test(asset)) {
+    if (url.origin === 'https://formproof.test' && /^[\w.-]+\.(html|css|js)$/u.test(asset)) {
       await route.fulfill({ path: join(dist, asset) });
     } else { unexpected.push(url.href); await route.abort(); }
   });
-  await page.goto('http://formproof.test');
+  await page.goto('https://formproof.test');
   const messages = await page.evaluate(async () => {
     const worker = new Worker('/analysis.worker.js', { type: 'module' });
     const send = (request) => new Promise((resolve, reject) => {

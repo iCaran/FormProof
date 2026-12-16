@@ -10,7 +10,7 @@ import { columnName } from '../../packages/core/src/model.ts';
 import { age, followup, row, scholarship, workbook } from '../acceptance-draft/fixtures.mjs';
 import { archive, inline, relationship, rels, sheet } from '../fixtures/hostile-workbook.mjs';
 
-const lab = 'http://formproof.test';
+const lab = 'https://formproof.test';
 const receipts = 'evidence/receipts/browser';
 const fixture = (suffix) => `tests/fixtures/scholarship${suffix}.xlsx`;
 let dist, browser;

@@ -213,12 +213,14 @@ function run(request: Request, message: string, review = false) {
   const trigger = document.activeElement;
   const comparison = request.suggest && snapshot && {
     changes: snapshot.changes, prior: snapshot.prior, priorReplayEngine: snapshot.priorReplayEngine,
+    priorWorkbookSha256: snapshot.priorWorkbookSha256,
   };
   stop();
   const worker = new Worker(new URL('./analysis.worker.js', import.meta.url), { type: 'module' });
   active = worker;
   if (request.file || request.demo) { snapshot = undefined; rule.value = ''; }
-  else if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, changes: [], prior: undefined, priorReplayEngine: undefined };
+  else if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, changes: [], prior: undefined,
+    priorReplayEngine: undefined, priorWorkbookSha256: undefined };
   layout(); pane('findings-pane'); findings(message);
   const finish = (data: { snapshot?: Snapshot; error?: string }) => {
     if (active !== worker) return;
@@ -253,7 +255,7 @@ for (const button of get('samples').querySelectorAll<HTMLButtonElement>('button'
 };
 rule.oninput = () => {
   if (snapshot) snapshot = { ...snapshot, result: undefined, profiles: 0, rule: undefined, unconfirmedRule: undefined,
-    changes: [], prior: undefined, priorReplayEngine: undefined };
+    changes: [], prior: undefined, priorReplayEngine: undefined, priorWorkbookSha256: undefined };
   scope(); controls(); findings();
 };
 rule.onkeydown = (event) => { if (event.key === 'Enter' && !check.disabled) check.click(); };
