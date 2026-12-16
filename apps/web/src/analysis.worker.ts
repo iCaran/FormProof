@@ -101,7 +101,8 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
     'The previous applicant is outside this policy.' : replay.visible === parsed?.visible ?
       'The previous applicant now meets the policy.' : 'The previous applicant still violates the policy.');
   return { book, rule: needsConfirmation ? undefined : rule, unconfirmedRule: needsConfirmation ? rule : undefined,
-    target: parsed?.target, fields, scope: scope.cone, issues, result, profiles, budget, changes, prior, repairs };
+    target: parsed?.target, fields, scope: scope.cone, issues, result, profiles, budget, changes, prior,
+    priorReplayEngine: replay ? replay.engineVersion : undefined, repairs };
 }
 
 export type Snapshot = Awaited<ReturnType<typeof analyze>>;

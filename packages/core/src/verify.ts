@@ -1,7 +1,7 @@
 import { Empty, Inactive, maxInteger, type Answer } from './expression.ts';
 import { acceptsAnswer, isVisible, type Applicant, type FormModel, type FormNode, type Issue } from './model.ts';
 import { analyzeRule, matchesRule, type ConfirmedRule } from './subset.ts';
-import { replayCandidate } from './replay.ts';
+import { replayCandidate, replayVersion } from './replay.ts';
 
 type Answers = Readonly<Record<string, number | string>>;
 export type SearchLimits = { maxNodes?: number } & ({ maxTimeMs: number; now: () => number } | { maxTimeMs?: never });
@@ -11,13 +11,13 @@ type Replay = (answers: Answers) => Promise<{
 type Reason = 'budget_exhausted' | 'incomplete_domain' | 'no_matching_applicant' |
   'replay_unavailable' | 'replay_rejected' | 'replay_disagreement' | 'replay_timeout' | 'replay_error';
 type TraceStep = { field: string; source: string; expression: string; result: boolean | null };
-export type RuleVerdict =
+export type RuleVerdict = { replayEngines: readonly string[] } & (
   | { verdict: 'Unsupported'; issues: readonly Issue[] }
   | { verdict: 'Inconclusive'; reason: Reason; visited: number; sources: string[]; fields?: string[] }
   | { verdict: 'Verified'; complete: true; visited: number; match: Answers }
   | { verdict: 'Counterexample'; visited: number; counterexample: {
       answers: Answers; trace: TraceStep[]; expectedVisible: boolean; observedVisible: boolean; engineVersion: string;
-    } };
+    } });
 type Scope = Extract<ReturnType<typeof analyzeRule>, { supported: true }>;
 
 function searchBudget(limits: SearchLimits) {
@@ -127,9 +127,10 @@ export async function verifyRule(model: FormModel, rule: ConfirmedRule,
   options: SearchLimits & { replay?: Replay; onProfile?: () => void } = {}): Promise<RuleVerdict> {
   const budget = searchBudget(options);
   const scope = analyzeRule(model, rule);
-  if (!scope.supported) return { verdict: 'Unsupported', issues: scope.issues };
+  if (!scope.supported) return { verdict: 'Unsupported', issues: scope.issues, replayEngines: [] };
+  const replayEngines: string[] = [];
   const inconclusive = (reason: Reason, fields?: string[]): RuleVerdict => ({
-    verdict: 'Inconclusive', reason, visited: budget.visited, fields,
+    verdict: 'Inconclusive', reason, visited: budget.visited, fields, replayEngines,
     sources: [...new Set((fields ?? [...model.nodes.keys()]).flatMap((name) => {
       const node = model.nodes.get(name)!;
       return [node.constraint.cell, node.relevant.cell].filter(({ text }) => text.trim()).map(({ source }) => source);
@@ -167,29 +168,32 @@ export async function verifyRule(model: FormModel, rule: ConfirmedRule,
       const entries = Object.entries(candidate.answers);
       const replayFailure = (replay: Awaited<ReturnType<Replay>>) => {
         if (replay.legal !== true) return 'replay_rejected';
-        if (replay.matches !== true || replay.visible !== !rule.visible || !replay.engineVersion ||
+        if (replay.matches !== true || replay.visible !== !rule.visible || !replayEngines.includes(replay.engineVersion) ||
           Object.keys(replay.answers).length !== entries.length ||
           entries.some(([name, answer]) => !Object.hasOwn(replay.answers, name) || replay.answers[name] !== answer)) {
           return 'replay_disagreement';
         }
       };
+      replayEngines.push(replayVersion);
       const local = replayCandidate(model, rule, candidate.answers);
       const localFailure = replayFailure(local);
       if (localFailure) {
         return inconclusive(budget.expired() ? 'budget_exhausted' : localFailure);
       }
       const replay = options.replay ? await options.replay(candidate.answers) : local;
+      const engine = replay?.engineVersion;
+      if (typeof engine === 'string' && engine.trim() && !replayEngines.includes(engine)) replayEngines.push(engine);
       if (budget.expired()) return inconclusive('budget_exhausted');
       const failure = options.replay && replayFailure(replay);
       if (failure) return inconclusive(failure);
-      return { verdict: 'Counterexample', visited: budget.visited, counterexample: { ...candidate,
+      return { verdict: 'Counterexample', visited: budget.visited, replayEngines, counterexample: { ...candidate,
         expectedVisible: rule.visible, observedVisible: replay.visible, engineVersion: replay.engineVersion } };
     } catch (error) {
       return inconclusive(error instanceof Error && error.name === 'TimeoutError' ? 'replay_timeout' : 'replay_error');
     }
   }
   if (incomplete.size) return inconclusive('incomplete_domain', [...incomplete]);
-  return observed.match ? { verdict: 'Verified', complete: true, visited: budget.visited, match: observed.match }
+  return observed.match ? { verdict: 'Verified', complete: true, visited: budget.visited, match: observed.match, replayEngines }
     : inconclusive('no_matching_applicant');
 }
 
@@ -234,7 +238,7 @@ export function generateRespondents(model: FormModel, limits: SearchLimits = {})
   const scope = analyzeRule(model);
   const outcomes: { field: string; source: string; kind: 'visible' | 'hidden' | 'constraint_satisfied' }[] = [];
   const respondents: { answers: Answers; covers: number[] }[] = [];
-  if (!scope.supported) return { verdict: 'Unsupported' as const, fields, outcomes, respondents, issues: scope.issues };
+  if (!scope.supported) return { verdict: 'Unsupported' as const, replayEngines: [], fields, outcomes, respondents, issues: scope.issues };
   const budget = searchBudget(limits);
   const ids = new Map<string, number>();
   const profiles = new Map<string, typeof respondents[number]>();
@@ -276,7 +280,7 @@ export function generateRespondents(model: FormModel, limits: SearchLimits = {})
   }
   const reason = budget.expired() ? 'budget_exhausted' : incomplete.size ? 'incomplete_domain' :
     profiles.size ? undefined : 'no_matching_applicant';
-  return { verdict: reason ? 'Inconclusive' as const : 'Verified' as const, reason, fields, outcomes, respondents,
+  return { verdict: reason ? 'Inconclusive' as const : 'Verified' as const, replayEngines: [], reason, fields, outcomes, respondents,
     visited: budget.visited };
 }
 

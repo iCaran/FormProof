@@ -46,12 +46,17 @@ async function load(path) {
 async function bench(seed, count) {
   if (seed + count > 0x100000000) throw new Error('Benchmark range exceeds the last uint32 seed');
   const started = performance.now();
+  const engines = new Set();
   for (let offset = 0; offset < count; offset++) {
     const finding = await compare(generate(seed + offset));
+    if (typeof finding.actual !== 'string') {
+      for (const engine of finding.actual.replayEngines) engines.add(engine);
+    }
     if (finding.mismatch) return /** @type {const} */ ({ verdict: 'Inconclusive', reason: 'oracle_disagreement',
-      seed, count, checked: offset + 1, failingSeed: seed + offset, finding });
+      seed, count, checked: offset + 1, failingSeed: seed + offset, finding, replayEngines: [...engines] });
   }
-  return /** @type {const} */ ({ verdict: 'Verified', seed, count, checked: count, durationMs: Math.round(performance.now() - started) });
+  return /** @type {const} */ ({ verdict: 'Verified', seed, count, checked: count,
+    replayEngines: [...engines], durationMs: Math.round(performance.now() - started) });
 }
 
 /** @param {'check' | 'prove' | 'generate' | 'repair'} command @param {string} path @param {number} maxNodes @param {string[]} rules */
@@ -69,7 +74,9 @@ async function inspect(command, path, maxNodes, rules) {
       const verdict = result.baseline.some(({ verdict }) => verdict === 'Unsupported') ? 'Unsupported' :
         result.baseline.some(({ verdict }) => verdict === 'Inconclusive') ? 'Inconclusive' :
           result.baseline.some(({ verdict }) => verdict === 'Counterexample') ? 'Counterexample' : 'Verified';
-      return { ...context, verdict, rules, ...result };
+      const checks = result.candidates.flatMap(({ receipt }) => receipt.checks.map(({ after }) => after));
+      const replayEngines = [...new Set([...result.baseline, ...checks].flatMap(({ replayEngines }) => replayEngines))];
+      return { ...context, verdict, rules, ...result, replayEngines };
     }
     const model = buildModel(form);
     if (command === 'generate') return { ...context, ...generateRespondents(model, { maxNodes }) };

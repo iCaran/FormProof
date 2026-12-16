@@ -70,7 +70,8 @@ test('reports reject contradictory proof and incomplete counterexample records i
     assert.ok(renderReport(proof, format));
     for (const record of [{ verdict: verdicts.verified }, { ...proof, complete: false }, { ...proof, reason: 'budget_exhausted' },
       { ...proof, budgetExhausted: true }, { ...proof, issues: [{ feature: 'unsupported' }] },
-      { ...failure, counterexample: undefined }, { ...failure, counterexample: { ...failure.counterexample, engineVersion: '' } }]) {
+      { ...failure, counterexample: undefined }, { ...failure, counterexample: { ...failure.counterexample, engineVersion: '' } },
+      { ...failure, replayEngines: ['odk-web-forms/1.2.0'] }, { ...failure, replayEngines: [null] }]) {
       assert.throws(() => renderReport(record, format), /evidence/u);
     }
     assert.throws(() => renderReport({ command: 'repair', verdict: verdicts.counterexample,
@@ -94,7 +95,7 @@ test('T2-07 | A report cannot present a budget-stopped proof as Verified', () =>
 test('report markup and JSON script delimiters stay literal; CSV quotes and neutralizes strings', () => {
   const text = '</pre><script>location="https://invalid.test"</script>&\"\'\u2028\u2029';
   const report = { verdict: verdicts.unsupported, text };
-  assert.deepEqual(JSON.parse(renderReport(report, 'json')), report);
+  assert.deepEqual(JSON.parse(renderReport(report, 'json')), { ...report, replayEngines: [] });
   assert.ok(!renderReport(report, 'json').includes('<'));
   const html = renderReport(report, 'html');
   assert.ok(!html.includes('<script>') && html.includes('&lt;/pre&gt;'));

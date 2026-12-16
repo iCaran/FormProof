@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyze } from '../../apps/web/src/analysis.worker.ts';
-import { age, followup, row, scholarship, scholarshipRule, verdicts, workbook } from '../acceptance-draft/fixtures.mjs';
+import { age, followup, row, scholarship, scholarshipExpectations, scholarshipRule, verdicts, workbook } from '../acceptance-draft/fixtures.mjs';
 
 const rule = `When age >= ${scholarshipRule.value} then followup must be visible`;
 const book = (form) => ({ name: 'policy.xlsx', form });
 const check = (form, options) => analyze({ book: book(form), rule, ...options });
+
+test('T2-01 | Browser verdicts name the replay engine that ran (S16–S17)', async () => {
+  const { result } = await check(scholarship());
+  assert.equal(result.verdict, verdicts.counterexample);
+  assert.deepEqual(result.counterexample.answers, scholarshipExpectations.original.answers);
+  assert.equal(result.counterexample.expectedVisible, scholarshipRule.visible);
+  assert.equal(result.counterexample.observedVisible, !scholarshipRule.visible);
+  assert.match(result.counterexample.engineVersion, /^formproof-replay\/\d+$/u);
+  assert.deepEqual(result.replayEngines, [result.counterexample.engineVersion]);
+  assert.doesNotMatch(JSON.stringify(result), /odk/iu);
+
+  const corrected = await check(workbook(age(), followup()));
+  assert.equal(corrected.result.verdict, verdicts.verified);
+  assert.ok(!corrected.result.replayEngines.length);
+});
 
 test('T2-04 P0 | Replacing a select target with an integer requires fresh confirmation before a verdict (AC-5.2)', async () => {
   const previous = book(scholarship());

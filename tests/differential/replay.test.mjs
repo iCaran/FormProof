@@ -106,6 +106,7 @@ test('verification publishes a replayed witness and suppresses a replay rejectio
   const confirmed = replayCandidate(model, rule, accepted.counterexample.answers);
   assert.ok(confirmed.legal && confirmed.matches && confirmed.visible !== rule.visible);
   assert.equal(accepted.counterexample.engineVersion, confirmed.engineVersion);
+  assert.deepEqual(accepted.replayEngines, [confirmed.engineVersion]);
 
   let attempted;
   const rejected = await verifyRule(model, rule, { replay: async input => {
@@ -114,5 +115,6 @@ test('verification publishes a replayed witness and suppresses a replay rejectio
   } });
   assert.deepEqual(attempted, accepted.counterexample.answers);
   assert.ok(rejected.verdict === 'Inconclusive' && rejected.reason === 'replay_rejected');
+  assert.deepEqual(rejected.replayEngines, [confirmed.engineVersion]);
   assert.ok(!Object.hasOwn(rejected, 'counterexample'));
 });
