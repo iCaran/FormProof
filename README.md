@@ -13,7 +13,8 @@ npm run gate:fast -- --task A1
 npm run gate -- --task A1
 ```
 
-Gates write `evidence/receipts/<task>.json`. Use a different task ID for each receipt you want to keep. The default is `A1`. Receipts include Git provenance, dirty-worktree status, command timings, and test counts. Generated receipts stay local, and CI uploads its receipt.
+Gates write `evidence/receipts/<task>.json`. Use a different task ID for each receipt you want to keep. The default is `A1`. Receipts include command timings and test counts. CI uploads its receipt.
+Receipts record the Git SHA and a dirty-worktree flag.
 
 The full gate runs the seeded property and oracle suites, five Playwright journeys with axe checks, the bundle budget, and core mutation testing. It uses installed Chrome by default. Set `FORMPROOF_BROWSER_CHANNEL` to select another installed Chromium channel. Browser traces, axe results, and a screenshot are written to `evidence/receipts/browser/`.
 
