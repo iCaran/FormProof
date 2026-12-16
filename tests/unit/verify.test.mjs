@@ -82,6 +82,50 @@ test('Node and time stops cannot publish a proof or a late replay', async () => 
   assert.ok(!Object.hasOwn(late, 'counterexample'));
 });
 
+test('A stalled replay reaches its deadline, aborts and allows a fresh check', async ({ mock }) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const model = buildModel(scholarship());
+  const start = 100;
+  const maxTimeMs = 10;
+  let clock = start;
+  let signal;
+  const limits = { maxTimeMs, now: () => clock };
+  const check = verifyRule(model, scholarshipRule, {
+    ...limits,
+    onProfile: () => { clock = start + 4; },
+    replay: (_answers, replaySignal) => {
+      signal = replaySignal;
+      return new Promise(() => {});
+    },
+  });
+  const byNextTurn = () => Promise.race([check, new Promise((resolve) => setImmediate(resolve))]);
+
+  clock = start + 9;
+  mock.timers.tick(5);
+  assert.ok(!(await byNextTurn()));
+
+  clock = start + maxTimeMs;
+  mock.timers.tick(1);
+  const timeout = await byNextTurn();
+  assert.equal(timeout?.verdict, verdicts.inconclusive, 'replay must settle at the deadline');
+  assert.match(timeout.reason, /^replay_timeout$/u);
+  assert.ok(!Object.hasOwn(timeout, 'counterexample'));
+  assert.ok(signal.aborted);
+
+  let freshSignal;
+  const fresh = await verifyRule(model, scholarshipRule, {
+    ...limits,
+    replay: async (answers, replaySignal) => {
+      freshSignal = replaySignal;
+      return { legal: true, matches: true, visible: !scholarshipRule.visible, answers, engineVersion: 'fresh-replay' };
+    },
+  });
+  assert.equal(fresh.verdict, verdicts.counterexample);
+  assert.notEqual(freshSignal, signal);
+  mock.timers.tick(maxTimeMs);
+  assert.ok(!freshSignal.aborted);
+});
+
 test('Generic scan distinguishes hidden required fields and blocked interview prefixes', () => {
   const model = buildModel(workbook(age(), followup('\${age} < 17', { required: 'yes' }),
     row('select_one yn', 'blocked', { required: 'yes', constraint: ". = 'missing'" })));

@@ -5,7 +5,8 @@ import { replayCandidate, replayVersion } from './replay.ts';
 
 type Answers = Readonly<Record<string, number | string>>;
 export type SearchLimits = { maxNodes?: number } & ({ maxTimeMs: number; now: () => number } | { maxTimeMs?: never });
-type Replay = (answers: Answers) => Promise<{
+/** The adapter should stop its work when the verifier aborts its signal. */
+type Replay = (answers: Answers, signal: AbortSignal) => Promise<{
   legal: boolean; matches: boolean; visible: boolean; answers: Answers; engineVersion: string;
 }>;
 type Reason = 'budget_exhausted' | 'incomplete_domain' | 'no_matching_applicant' |
@@ -29,11 +30,13 @@ function searchBudget(limits: SearchLimits) {
   const budget = {
     visited: 0,
     stopped: false,
+    remainingTime() {
+      if (limits.maxTimeMs === undefined) return undefined;
+      const elapsed = limits.now() - start!;
+      return elapsed >= 0 ? Math.max(0, limits.maxTimeMs - elapsed) : 0;
+    },
     expired() {
-      if (limits.maxTimeMs !== undefined) {
-        const elapsed = limits.now() - start!;
-        if (!(elapsed >= 0 && elapsed < limits.maxTimeMs)) budget.stopped = true;
-      }
+      if (budget.remainingTime() === 0) budget.stopped = true;
       return budget.stopped;
     },
     take() {
@@ -122,6 +125,35 @@ function evidence(model: FormModel, applicant: Applicant) {
   return { answers: Object.freeze(Object.fromEntries(answers)), trace };
 }
 
+async function replayWithDeadline(replay: Replay, answers: Answers, remainingMs: number | undefined) {
+  const controller = new AbortController();
+  if (remainingMs === undefined) return replay(answers, controller.signal);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    const schedule = (remaining: number) => {
+      // Larger delays wrap or fire early in common runtimes.
+      const delay = Math.min(Math.ceil(remaining), 0x7fffffff);
+      timer = setTimeout(() => {
+        if (remaining > delay) {
+          schedule(remaining - delay);
+          return;
+        }
+        const error = new Error('Replay deadline expired');
+        error.name = 'TimeoutError';
+        reject(error);
+        controller.abort(error);
+      }, delay);
+    };
+    schedule(remainingMs);
+  });
+  try {
+    return await Promise.race([replay(answers, controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Check a policy. Only an independent replay can promote a search witness to Counterexample. */
 export async function verifyRule(model: FormModel, rule: ConfirmedRule,
   options: SearchLimits & { replay?: Replay; onProfile?: () => void } = {}): Promise<RuleVerdict> {
@@ -180,7 +212,12 @@ export async function verifyRule(model: FormModel, rule: ConfirmedRule,
       if (localFailure) {
         return inconclusive(budget.expired() ? 'budget_exhausted' : localFailure);
       }
-      const replay = options.replay ? await options.replay(candidate.answers) : local;
+      let replay = local;
+      if (options.replay) {
+        const remainingMs = budget.remainingTime();
+        if (remainingMs === 0) return inconclusive('budget_exhausted');
+        replay = await replayWithDeadline(options.replay, candidate.answers, remainingMs);
+      }
       const engine = replay?.engineVersion;
       if (typeof engine === 'string' && engine.trim() && !replayEngines.includes(engine)) replayEngines.push(engine);
       if (budget.expired()) return inconclusive('budget_exhausted');
