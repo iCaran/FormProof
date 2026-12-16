@@ -6,6 +6,7 @@ test('the public scholarship form runs in a worker and shows the replayed verdic
   const site = process.env.PAGES_URL;
   if (!site) throw new Error('Set PAGES_URL to the site to verify.');
   const revision = process.env.DEPLOYED_SHA;
+  const replayLabel = 'Replay engines · formproof-replay/1';
   const target = new URL(site);
   if (revision) target.searchParams.set('revision', revision);
 
@@ -17,12 +18,14 @@ test('the public scholarship form runs in a worker and shows the replayed verdic
     page.waitForEvent('worker', { predicate: (worker) => worker.url().endsWith('/analysis.worker.js') }),
     page.getByRole('button', { name: /Run scholarship demo/ }).click(),
   ]);
-  await expect(page.locator('#finding .chip.Counterexample')).toBeVisible();
+  const finding = page.locator('#finding');
+  await expect(finding.locator('.chip.Counterexample')).toBeVisible();
+  await expect(finding.getByText(replayLabel, { exact: true })).toBeVisible();
   await expect(page.getByText('age = 18', { exact: true })).toBeVisible();
   await expect(page.getByText('Expected visible · observed hidden', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Open replay/ }).click();
   await page.getByRole('button', { name: 'Fill next answer' }).click();
   await expect(page.getByRole('dialog').getByText(/\$\{age\} > 18 → false/)).toBeVisible();
-  await expect(page.getByRole('dialog').getByText(/Replayed by /)).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(replayLabel, { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('scholarship.png') });
 });
