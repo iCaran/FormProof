@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { buildModel, replayCandidate } from '../../packages/core/src/index.mjs';
 import { coverage, scholarship, scholarshipExpectations, scholarshipRule, verdicts } from '../acceptance-draft/fixtures.mjs';
+import { archive, inline, sheet } from '../fixtures/hostile-workbook.mjs';
 
 const rule = `When age >= ${scholarshipRule.value} then followup must be visible`;
 const { engineVersion } = replayCandidate(buildModel(scholarship()), scholarshipRule, scholarshipExpectations.original.answers);
@@ -19,9 +20,13 @@ function release(t) {
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const artifact = 'formproof.mjs';
   execFileSync(process.execPath, ['scripts/build-cli.mjs', join(cwd, artifact)]);
-  return { cwd, run(...args) {
+  function invoke(...args) {
     const result = spawnSync(process.execPath, [artifact, ...args], { cwd, encoding: 'utf8', timeout: 8000 });
     if (result.error) throw result.error;
+    return result;
+  }
+  return { cwd, invoke, run(...args) {
+    const result = invoke(...args);
     assert.ok(!result.stderr, result.stderr);
     return result;
   } };
@@ -29,13 +34,13 @@ function release(t) {
 
 test('The standalone CLI runs from a directory containing only the artifact and inputs', (t) => {
   const { cwd, run } = release(t);
-  for (const [source, name] of [[`${sample}.xlsx`, 'original.xlsx'], [`${sample}-formula.xlsx`, 'formula.xlsx'],
+  for (const [source, name] of [[`${sample}.xlsx`, 'original.xlsx'],
     [`${sample}-unreachable.xlsx`, 'unreachable.xlsx'], ['apps/web/src/scholarship-revised.xlsx', 'revised.xlsx']]) {
     copyFileSync(source, join(cwd, name));
   }
   for (const [workbook, extra, verdict, code] of [
     ['revised.xlsx', [], verdicts.verified, 0], ['original.xlsx', [], verdicts.counterexample, 1],
-    ['revised.xlsx', ['--max-nodes', '0'], verdicts.inconclusive, 2], ['formula.xlsx', [], verdicts.unsupported, 2],
+    ['revised.xlsx', ['--max-nodes', '0'], verdicts.inconclusive, 2],
   ]) {
     const { status, stdout } = run('prove', `--rule=${rule}`, ...extra, '--', workbook);
     assert.equal(status, code);
@@ -71,6 +76,45 @@ test('The standalone CLI runs from a directory containing only the artifact and 
   assert.deepEqual(replayEngines, [engineVersion]);
   assert.ok(candidates.length && candidates.every(({ receipt }) => receipt.checks.length === 2 &&
     receipt.checks.every(({ after }) => after.verdict === verdicts.verified)));
+});
+
+test('The standalone CLI emits a verdict only for an imported workbook and a bound policy', async (t) => {
+  const { cwd, invoke, run } = release(t);
+  copyFileSync(`${sample}.xlsx`, join(cwd, 'original.xlsx'));
+  copyFileSync(`${sample}-formula.xlsx`, join(cwd, 'formula.xlsx'));
+  const unsupported = archive([['xl/worksheets/s1.xml', sheet(
+    `<row r="1">${inline('A1', 'type')}${inline('B1', 'name')}${inline('C1', 'relevant')}</row>` +
+    `<row r="2">${inline('A2', 'integer')}${inline('B2', 'age')}</row>` +
+    `<row r="3">${inline('A3', 'integer')}${inline('B3', 'followup')}${inline('C3', '${age} &gt;= 18')}</row>`,
+  )]]);
+  writeFileSync(join(cwd, 'unsupported.xlsx'), new Uint8Array(await unsupported.arrayBuffer()));
+
+  const missingTarget = 'When age >= 18 then missing must be visible';
+  for (const [name, args, diagnostic] of [
+    ['rejected workbook', ['prove', 'formula.xlsx', `--rule=${rule}`], /spreadsheet formulas/iu],
+    ['invalid rule syntax', ['prove', 'original.xlsx', '--rule=invalid rule'], /expected when condition/iu],
+    ['invalid operand type', ['prove', 'original.xlsx', '--rule=When age = yes then followup must be visible'],
+      /invalid antecedent/iu],
+    ['unknown policy antecedent', ['prove', 'original.xlsx', '--rule=When missing >= 18 then followup must be visible'],
+      /invalid antecedent/iu],
+    ['unknown policy target', ['prove', 'original.xlsx', `--rule=${missingTarget}`], /invalid target/iu],
+    ['unbound second repair policy', ['repair', 'original.xlsx', `--rule=${rule}`, `--rule=${missingTarget}`],
+      /invalid target/iu],
+  ]) {
+    await t.test(name, () => {
+      const { status, stdout, stderr } = invoke(...args);
+      assert.ok(status > 0);
+      assert.ok(!stdout, stdout);
+      assert.match(stderr, diagnostic);
+    });
+  }
+  await t.test('unsupported dependency of a bound policy', () => {
+    const { status, stdout } = run('prove', 'unsupported.xlsx', `--rule=${rule}`);
+    assert.ok(status > 0);
+    const report = JSON.parse(stdout);
+    assert.equal(report.verdict, verdicts.unsupported);
+    assert.ok(report.issues.some(({ source, feature }) => source === 'survey!C3' && /source may be empty or inactive/iu.test(feature)));
+  });
 });
 
 test('The standalone HTML report preserves hostile workbook text as text', async (t) => {

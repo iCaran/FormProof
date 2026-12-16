@@ -6,6 +6,7 @@ import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { importWorkbook } from '../../web/src/xlsx.ts';
 import { buildModel, checkForm, generateRespondents, parseRule, respondentsCsv, verifyRule } from '../../../packages/core/src/index.mjs';
+import { ruleBindingIssues } from '../../../packages/core/src/subset.ts';
 import { compare } from '../../../packages/kernel/src/compare.ts';
 import { generate } from '../../../packages/kernel/src/generate.ts';
 import { searchRepairs } from '../../../packages/kernel/src/repair.ts';
@@ -61,38 +62,37 @@ async function bench(seed, count) {
 
 /** @param {'check' | 'prove' | 'generate' | 'repair'} command @param {string} path @param {number} maxNodes @param {string[]} rules */
 async function inspect(command, path, maxNodes, rules) {
-  /** @type {{name: string, sha256?: string}} */
-  const workbook = { name: basename(path) };
+  const { file, sha256 } = await load(path);
+  const workbook = { name: basename(path), sha256 };
   const context = { workbook, maxNodes, ruleText: command === 'prove' ? rules[0] : undefined };
-  try {
-    const { file, sha256 } = await load(path);
-    workbook.sha256 = sha256;
-    const form = await importWorkbook(file);
-    if (command === 'repair') {
-      const result = await searchRepairs(form, rules.map(parseRule), { maxNodes });
-      /** @type {keyof typeof exitCodes} */
-      const verdict = result.baseline.some(({ verdict }) => verdict === 'Unsupported') ? 'Unsupported' :
-        result.baseline.some(({ verdict }) => verdict === 'Inconclusive') ? 'Inconclusive' :
-          result.baseline.some(({ verdict }) => verdict === 'Counterexample') ? 'Counterexample' : 'Verified';
-      const checks = result.candidates.flatMap(({ receipt }) => receipt.checks.map(({ after }) => after));
-      const replayEngines = [...new Set([...result.baseline, ...checks].flatMap(({ replayEngines }) => replayEngines))];
-      return { ...context, verdict, rules, ...result, replayEngines };
-    }
-    const model = buildModel(form);
-    if (command === 'generate') return { ...context, ...generateRespondents(model, { maxNodes }) };
-    if (command === 'prove') {
-      const rule = parseRule(rules[0]);
-      return { ...context, rule, ...await verifyRule(model, rule, { maxNodes }) };
-    }
-    const scan = checkForm(model, { maxNodes });
-    if (scan.issues) return /** @type {const} */ ({ ...context, verdict: 'Unsupported', issues: scan.issues });
-    const reason = scan.budgetExhausted ? 'budget_exhausted' : !scan.complete ? 'incomplete_domain' :
-      scan.findings.length ? 'structural_findings' : undefined;
-    return /** @type {const} */ ({ ...context, verdict: reason ? 'Inconclusive' : 'Verified', reason, ...scan });
-  } catch (error) {
-    return /** @type {const} */ ({ ...context, verdict: 'Unsupported',
-      issues: [{ feature: error instanceof Error ? error.message : 'Input could not be checked', source: command }] });
+  const form = await importWorkbook(file);
+  const model = buildModel(form);
+  const policies = rules.map((text) => {
+    const rule = parseRule(text);
+    const [issue] = ruleBindingIssues(model, rule);
+    if (issue) throw new Error(`${issue.feature} at ${issue.source}`);
+    return rule;
+  });
+  if (command === 'repair') {
+    const result = await searchRepairs(form, policies, { maxNodes });
+    /** @type {keyof typeof exitCodes} */
+    const verdict = result.baseline.some(({ verdict }) => verdict === 'Unsupported') ? 'Unsupported' :
+      result.baseline.some(({ verdict }) => verdict === 'Inconclusive') ? 'Inconclusive' :
+        result.baseline.some(({ verdict }) => verdict === 'Counterexample') ? 'Counterexample' : 'Verified';
+    const checks = result.candidates.flatMap(({ receipt }) => receipt.checks.map(({ after }) => after));
+    const replayEngines = [...new Set([...result.baseline, ...checks].flatMap(({ replayEngines }) => replayEngines))];
+    return { ...context, verdict, rules, ...result, replayEngines };
   }
+  if (command === 'generate') return { ...context, ...generateRespondents(model, { maxNodes }) };
+  if (command === 'prove') {
+    const [rule] = policies;
+    return { ...context, rule, ...await verifyRule(model, rule, { maxNodes }) };
+  }
+  const scan = checkForm(model, { maxNodes });
+  if (scan.issues) return /** @type {const} */ ({ ...context, verdict: 'Unsupported', issues: scan.issues });
+  const reason = scan.budgetExhausted ? 'budget_exhausted' : !scan.complete ? 'incomplete_domain' :
+    scan.findings.length ? 'structural_findings' : undefined;
+  return /** @type {const} */ ({ ...context, verdict: reason ? 'Inconclusive' : 'Verified', reason, ...scan });
 }
 
 const [command, ...args] = process.argv.slice(2);
