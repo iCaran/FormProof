@@ -104,9 +104,15 @@ test('regenerates from amended Git trailers and edited receipt SHA without retai
   const read = (file) => readFileSync(join(cwd, file), 'utf8');
   const site = 'evidence-site/evidence/index.html';
   receipt(git('rev-parse', 'HEAD'));
+  const sourceLink = 'https://github.com/example/project/commit/' + older;
+  const narrative = 'Recorded <stage> summary. [Commit](' + sourceLink + ')';
+  writeFileSync(join(cwd, 'evidence/stages.md'), '# Stage notes\n\n## Document\n\n' + narrative + '\n');
   buildEvidence(cwd);
   const first = read(site);
-  assert.match(first, /Command-observed<\/strong> \| Gate receipt A3\.json/);
+  assert.ok(first.includes('Command-observed</strong> | Gate receipt A3.json'));
+  assert.ok(first.includes('Recorded &lt;stage&gt; summary.'));
+  assert.ok(first.includes('<a href="' + sourceLink + '">Commit</a>'));
+  assert.ok(read('evidence/by-stage/document.md').includes(narrative));
   assert.match(first, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(first, /Stage: Setup/);
   buildEvidence(cwd);
@@ -115,6 +121,6 @@ test('regenerates from amended Git trailers and edited receipt SHA without retai
   receipt(older);
   buildEvidence(cwd);
   assert.throws(() => read('evidence/by-stage/document.md'), { code: 'ENOENT' });
-  assert.match(read(site), /Stale<\/strong> \| Gate receipt A3\.json/);
+  assert.doesNotMatch(read(site), /Gate receipt A3\.json/);
   assert.match(read(site), /Repository-observed<\/strong> \| Stage: unknown/);
 });
