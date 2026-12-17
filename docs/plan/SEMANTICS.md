@@ -1,52 +1,83 @@
-# What a FormProof visibility verdict establishes
+# What a FormProof verdict means
 
-Contract FP-1, proposed for the browser release in the [PRD](PRD.md). The unit of analysis is one confirmed implication on one workbook revision. “Visible” means the question or group is effectively relevant in the settled form model. It makes no claim about scrolling, pagination or whether someone visited the screen. The [syntax matrix](SUPPORTED_SYNTAX.md) sets the compatibility boundary for ODK Web Forms engine 1.2.0. Rows below specify lockable outcomes for implementation. Compatibility gates apply before enabling a row in production.
+FormProof checks **one visibility rule on one workbook revision**. The scholarship rule asks whether applicants aged 18 or older see the follow-up. Here, “visible” means the question or group is relevant after the form's logic settles. Screen layout, pagination, and which screens an applicant visits are outside the check.
 
-## A common fixture
+[Try the 10-minute scholarship tutorial](../tutorial.md) · [Supported syntax](SUPPORTED_SYNTAX.md)
 
-Use sheets `survey` (A–F: type, name, label, relevant, required, constraint) and `choices` (list_name, name, label). Row 2 is required integer `age`, with `. >= 17 and . <= 19` in F2. Row 3 is optional `select_one yn` named `followup`, with `${age} > 18` in D3. The codes of `yn` are `yes` and `no`, labeled Yes and No. Set labels to field names unless specified. Rule R reads “When age is at least 18, followup must be visible.” Each row below starts fresh. “Corrected” changes only D3 to `${age} >= 18`. An omitted optional answer is blank.
+## Read the verdict
+
+| Verdict | What FormProof established |
+| --- | --- |
+| **Verified** | At least one complete applicant matched the rule, and the search covered every supported possibility that could change the outcome. Every matching applicant met the visibility expectation. |
+| **Counterexample** | A complete applicant matched the rule, and a second evaluator confirmed that the workbook did the opposite of what the rule expects. Open the replay to see the answers and the source cell. |
+| **Inconclusive** | The check could not establish either result. Read the reason for details about reachability, missing bounds, the search budget, or replay. |
+| **Unsupported** | The check needs workbook or rule logic outside the supported subset. Use the reported location to find the dependency. |
+
+A workbook that fails import and a policy that has yet to be confirmed produce no verdict. The visibility check is limited to the confirmed direction. Checking visibility at age 18 and above leaves the under-18 behavior to a separate rule. Applying a repair reruns the original policy on the revised copy. The previous applicant's replay is a separate observation.
 
 ## Answers and legal completion
 
-An applicant is a settled, complete assignment on a fresh form. The following rules define legal assignments and how to evaluate them. A partial search state can be extended before these tests apply.
+FormProof searches for complete applicants. Each one starts with a fresh form and must satisfy the types, required flags, and constraints of all relevant questions. A visible optional question may be blank. A hidden question receives no answer and its required flag and constraint do not apply. A blank relevant cell defaults to true, and a question inside groups is visible only when its own relevance and every enclosing group's relevance are true.
 
-| ID | Rule | Fixture or input → expected assertion |
-| --- | --- | --- |
-| S01 | Distinguish an unanswered relevant field (Empty), an inactive field, and an unassigned search variable. An unknown field reference is a binding error. | With age optional, age 0 is a supplied integer rejected by F2. Blank age passes its own optional validation. Age unassigned during search still admits 18. At 17 followup is inactive. Binding `${ag}` in D3 yields Unsupported with D3. |
-| S02 | A supplied integer is an exact whole number. A single-select stores exactly one offered, case-sensitive code. Labels never identify answers. | Age 18 is in range, 18.5 fails the input type. At age 19, followup code `yes` is legal, label `Yes` and two codes together are illegal. |
-| S03 | A blank relevant cell means true. Effective relevance is the conjunction of the node's own condition with that of every enclosing group. A group can itself be a target. | Wrap followup in two groups. Outer condition `${age} >= 18`, inner condition blank, child condition `${age} > 18`. At 17 all three are hidden, at 18 both groups are visible and the child hidden, at 19 all are visible. |
-| S04 | In a fresh assignment only visible questions receive answers. Inactive questions impose no required or constraint obligation. | Make followup required with constraint `. = 'yes'`. At 18 it is hidden and age alone completes. At 19 a blank or `no` fails and `yes` completes. A candidate supplying hidden followup is invalid. |
-| S05 | For a visible question, a true literal required flag rejects Empty. A false or omitted flag permits it. | At age 19 use required `yes`, `no`, then blank on followup. Blank followup fails, passes, passes respectively. |
-| S06 | Evaluate a constraint only on a visible, answered question. Dot denotes that question's value. A blank constraint accepts every type-correct answer. | Make age optional. With F2 intact, blank passes its own validation, 16 fails and 17 passes. Clear F2 and 16 passes. |
-| S07 | For supported answered operands use mathematical integer comparisons, exact code equality and ordinary Boolean truth tables. Bounds are inclusive only for equality-inclusive operators. | At 18, `${age} > 18` is false and `${age} >= 18` true. At 19, followup constraint `not(. = 'no') and (. = 'yes' or . = 'no')` accepts yes and rejects no. Precedence cases are in the syntax matrix. |
-| S08 | A complete legal applicant satisfies the type, domain, required and constraint checks for **every** active question after relevance settles. Group rows carry no answers. | Append a required integer seats with `. > 0 and . <= 0`. No age, including 18, has a legal completion. Make seats optional and the blank extension is legal. |
-| S09 | An author confirms one typed comparison and one target visibility. The condition matches only a visible, answered antecedent. An inactive or Empty antecedent fails to match even for inequality. Check one direction per rule. | On a form with optional route codes local/remote, rule “route differs from local” matches remote only. Blank route and route hidden by a parent do not match. With D3 blank on the age fixture, R passes even though age 17 sees followup. A separate “below 18 must be hidden” rule fails at 17. |
-
-The distinction in S09 is a FormProof policy-language decision. In workbook expressions, a comparison reading a possibly blank or inactive answer needs its own compatibility entry. For example, reading an optional age from D3 is gated by X2 below even though checking optional age's own F2 in S06 is well-defined. ODK documents required questions and skipping constraints on unanswered questions. [ODK form logic](https://docs.getodk.org/form-logic/)
+The rule's condition matches visible, answered fields. A blank age never matches a policy comparison, including inequality. Workbook expressions have their own restrictions on reading blank or hidden answers. [Supported syntax](SUPPORTED_SYNTAX.md#reading-other-answers)
 
 ## Coverage, replay and verdicts
 
-For R, let M be all **complete legal applicants** satisfying the confirmed antecedent. A violation is a member of M with effective target visibility different from the expectation. The following decision order applies to a current run. Import rejection and an unconfirmed rule produce no verdict. The only verdicts are **Verified**, **Counterexample**, **Inconclusive** and **Unsupported**.
+The search includes the questions and group conditions that control the rule, plus any constraints that can change whether an applicant can complete the form. An unrelated part of the form can be left out of enumeration only when the search can establish that each candidate can be extended to a legal applicant.
 
-| ID | Decision | Fixture or input → expected assertion |
+For exhaustive coverage, the workbook must establish both bounds of any integer domain that needs enumeration. Search probes and input limits do not supply missing bounds. An incomplete search can still produce a **Counterexample** if replay confirms the failure. With no confirmed failure, an open domain or a budget stop yields **Inconclusive**. The same verdict applies if all candidates are ruled out or if replay fails to confirm a candidate.
+
+### See all four verdicts on the small scholarship fixture
+
+These examples check the age-18-and-up visibility policy. Each row starts with a fresh workbook. The age constraint limits the answers for the required `age` question, and the relevance expression controls `followup`.
+
+| Age constraint | Follow-up relevance | Verdict |
 | --- | --- | --- |
-| S10 | Resolve the support boundary before deciding a rule. Include the antecedent, target, ancestor relevance, value sources, domain and legality dependencies transitively. Include constraints on *other* fields that restrict the projected assignments. Unresolved binding, dependency cycle or excluded semantics needed here yields Unsupported with the feature and source cell. | Gate the parent of followup on a calculated field. R is Unsupported at the calculation even if its current value looks constant. A required seats field constrained by `${age} < 18` removes both matches of R. With supported syntax this yields Inconclusive (`no_matching_applicant`). |
-| S11 | Project away a component only with evidence of independence and a full legal extension for each retained legal assignment. A single legal assignment to a disconnected component suffices for all projections if it depends on none of them. An opaque dependency with unknown reach cannot establish independence. | Corrected form plus independent required integer serial with no bounds: serial=1 extends every match, so R is Verified. Replace it with S08's impossible required seats: no match. Give it an unknown external validation needed for completion: Unsupported at that cell. |
-| S12 | Exhaustive means all feasible values of each projected variable are covered, including the visible Empty branch where permitted and the inactive branch where applicable. Every pruned branch needs a proof of impossibility or irrelevance under S11. Enumerate local codes and integer intervals with workbook-proven lower **and** upper bounds. | On the corrected fixture the only matching ages are 18 and 19. Blank followup legally extends both, and all its choices leave visibility unchanged. Record a full legal match and complete coverage → Verified. A sampler visiting 18 alone cannot certify it. |
-| S13 | Require positive reachability. Completed coverage with zero legal matches yields Inconclusive (`no_matching_applicant`), with blocking constraints and locations when known. | Change F2 to `. >= 15 and . <= 17`. R gives no matching applicant and cites survey!F2. The disconnected contradiction in S08 also gives this reason when proved. |
-| S14 | An incomplete supported domain or unfinished extension proof over such a domain yields Inconclusive (`incomplete_domain`) if the probes finish without a confirmed violation. Input limits and probe values never supply missing workbook bounds. A legal replayed violation needs no exhaustive search. | Drop the upper bound on the corrected fixture. Report missing upper bound on age. Restore the original D3 while leaving the upper bound absent. Probe 18 and confirm the violation → Counterexample. |
-| S15 | Stop before exceeding the configured deterministic work limit. Unfinished enumeration or completion search at that stop yields Inconclusive (`budget_exhausted`), even if a legal passing match has been found. | On the corrected finite fixture, set the node cap to stop with age 19 still pending after checking 18. Expect `budget_exhausted`. With enough nodes to finish, expect Verified. |
-| S16 | A search candidate stays internal. Use FormProof's second evaluator on the same revision to validate the entire applicant, read back the entered answers, independently check the confirmed antecedent and observe effective target visibility. Only agreement on a legal matching mismatch yields Counterexample. A CLI host may seek additional ODK Web Forms confirmation when available. | Original fixture, age 18, no answer for hidden followup → the second evaluator accepts, reads back 18, matches the condition and observes the target hidden. Emit Counterexample with answers, survey!D3, expression, fingerprint and the engine that ran. Claim ODK confirmation only after an agreeing ODK replay. |
-| S17 | A replay failure ends this check as Inconclusive with its own reason. Missing required semantics instead follows S10. | Inject four responses for S16. Invalid submission yields `replay_rejected`. A changed answer, false antecedent or visible target yields `replay_disagreement`. An expired deadline yields `replay_timeout`. An engine exception yields `replay_error`. Each suppresses the candidate as evidence of failure. |
-| S18 | Verdicts identify a workbook and a confirmed rule version. A changed revision requires fresh full search. Original-applicant replay is a separate observation. | Change D3 to `${age} = 18`. Age 18 now sees the question, yet full search finds age 19 hidden. With corrected D3 the full result is Verified. Lower the cap to 17 and the prior age-18 applicant is now illegal. |
+| `. >= 17 and . <= 19` | `${age} > 18` | Counterexample |
+| `. >= 17 and . <= 19` | `${age} >= 18` | Verified |
+| `. >= 17` | `${age} >= 18` | Inconclusive |
+| `. >= 17 and . <= 19` | `${ag} >= 18` | Unsupported |
+
+The first row fails at age 18. The third is missing an upper bound. In the fourth, the workbook refers to a field named `ag`.
+
+From a repository checkout, execute the examples against FormProof with the same command the docs check runs.
+
+```sh testable
+node --test scripts/test-doc-examples.mjs
+```
+
+## FP-1 reference
+
+The IDs below identify the behavior covered by the [architecture](ARCHITECTURE.md) and acceptance fixtures. The reference fixture uses `survey!F2` for the required integer age constraint and `survey!D3` for follow-up relevance. Its optional `select_one yn` follow-up offers the codes `yes` and `no`. The inclusive edit is `${age} >= 18`.
+
+| ID | Behavior to check |
+| --- | --- |
+| S01 | Blank, hidden, and unassigned refer to distinct states. Zero is a supplied answer. An unresolved named reference is a binding error. |
+| S02 | Integer answers are whole numbers. Single-select answers store exactly one offered code with case-sensitive matching. |
+| S03 | The node and all ancestor groups must be relevant. A group can itself be a visibility target. |
+| S04 | Hidden questions carry no answers and impose no required or constraint obligation. |
+| S05 | A true literal required flag rejects a visible blank. A false or omitted flag allows it. |
+| S06 | A constraint applies only to a visible, answered question. Dot denotes its value. A blank constraint accepts every type-correct answer. |
+| S07 | Answered integers use integer comparisons. Choice codes use exact equality and inequality. Boolean operators follow the [expression grammar](SUPPORTED_SYNTAX.md#expression-grammar). |
+| S08 | All active questions must admit a complete legal assignment. A separate required `seats` field with `. > 0 and . <= 0` rules out every applicant. |
+| S09 | Each policy specifies one direction. Every comparison in its condition must match a visible, answered field. |
+| S10 | Check support across the condition, target, ancestors, value sources, domains, and legality dependencies. Report needed unsupported logic with its source location. |
+| S11 | Exclude a component from enumeration only when independence and full legal extension are established. An opaque dependency with unknown reach prevents that conclusion. |
+| S12 | Cover every feasible case, including permitted blank and inactive branches. Pruning requires proof of impossibility or irrelevance. |
+| S13 | Zero legal matches after complete search yields `no_matching_applicant`. Report blocking constraints and cells where known. |
+| S14 | Missing workbook bounds or an unfinished domain proof yields `incomplete_domain` when probes find no replayed violation. |
+| S15 | Stopping at the work limit yields `budget_exhausted` while coverage or completion is pending. |
+| S16 | Replay validates the whole applicant, reads back the answers, checks rule membership, and compares actual and expected visibility. Report the answers, source, expression, workbook identity, and replay engine for an agreed mismatch. |
+| S17 | Rejected, disagreeing, timed-out, or errored replay yields Inconclusive with its own diagnostic. Needed unsupported semantics follow S10. |
+| S18 | A new revision requires a fresh search. Changing D3 to `${age} = 18` makes the follow-up visible in the age-18 replay, and age 19 still gives a counterexample. |
 
 ## Open compatibility experiments
 
-Run on a fresh local ODK Web Forms engine 1.2.0 instance per case. Capture source cells, reference XForm, entered sequence, stored values, binding relevance and final validation. A documented expectation is a test target. Enable a currently excluded combination only with reproducible agreement and a versioned matrix change.
+These checks concern the pinned ODK Web Forms engine 1.2.0. Expanding compatibility requires reproducible agreement and an updated [syntax matrix](SUPPORTED_SYNTAX.md). Record the source cells, XForm, entered and stored answers, relevance, and validation for each fresh run.
 
-| ID | Uncertainty and experiment | Decision while open |
-| --- | --- | --- |
-| X1 | Replay the seeded 200 expression cases against the field runtime, preserving present-empty versus absent nodes. Record each case ID and both Boolean results or errors. Pair expressions over real integer/select binds with the exact lexical inputs where representable. | Reject unlisted coercions. The [matrix](SUPPORTED_SYNTAX.md) accounts for the 18 known differences. |
-| X2 | Put each of the six comparisons against 0 on a follow-up reading optional age. Try unanswered, zero and negative one. Compare an optional select to 'yes' with both equality operators. Hide the source under a false parent, then answer it and toggle the parent off and on. Inspect stored and submitted values and relevance after each step. | Workbook comparisons reading potentially empty or inactive sources are Unsupported unless proved present whenever evaluated. Backtracking/history-sensitive claims are outside FP-1. |
-| X3 | Put a required constrained question in a nested group. Exercise hidden, visible blank, visible invalid and visible valid states. Compare engine final validation, group and child relevance with S03–S06, including an empty optional constrained control. | Require browser differential agreement on the four states before enabling those combinations. |
-| X4 | Feed the browser and reference converter integer binds with boundary values around signed 32-bit and JS safe-integer limits, large negatives, leading zeros and signed zero. Record acceptance, readback and comparison to adjacent literals. | Use the conservative lexical and proof limits in the matrix. No platform limit supplies a bound for S12. |
+| ID | What to compare |
+| --- | --- |
+| X1 | Run the seeded 200 expression cases, preserving empty versus absent nodes and original lexical values. Record results or errors per case. |
+| X2 | Exercise all six integer comparisons with optional age blank, zero, and negative one. Exercise both select equality operators with a blank choice. Toggle a parent off and on and inspect stored and submitted values. Comparisons on possibly blank or hidden sources stay excluded unless presence is proved. Answer history is outside FP-1. |
+| X3 | Compare hidden, visible blank, visible invalid, and visible valid states on a nested required constrained question. Include an optional blank constrained control. |
+| X4 | Compare integer acceptance, readback, and adjacent literals around signed 32-bit and JavaScript exact-integer limits. Include leading zeros and signed zero. Use the conservative bounds in the syntax matrix. |

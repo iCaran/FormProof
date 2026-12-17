@@ -1,22 +1,45 @@
-# FP-1 input and expression matrix
+# Supported XLSForm and policy syntax
 
-Compatibility target: `@getodk/xforms-engine` **1.2.0** (ODK Web Forms). This is a proposed allowlist. “Admit” means eligible for release after pinned differential tests pass. The measured runtime result is age 18 hidden and age 19 visible on T01 in Node. Browser compatibility and full validation remain open. [Measured replay](../understand/prior-art-coverage.md)
+Use this page to check whether FormProof can read your workbook and express your visibility rule. The [scholarship tutorial](../tutorial.md) shows both kinds of syntax in the app.
 
-## Workbook surface
+## Set up the workbook
 
-| Input | FP-1 treatment | Positive / boundary fixture |
+| What you want to use | What FormProof accepts |
+| --- | --- |
+| Workbook | A local `.xlsx` with a `survey` sheet and a local `choices` sheet when referenced. Import rejects malformed workbooks and cells containing Excel formulas. |
+| Questions | `integer` and `select_one LIST`. For exhaustive integer search, supply workbook constraints that establish both bounds when the rule depends on the integer. |
+| Groups | Balanced, nested `begin group` and `end group` rows. The underscore spellings `begin_group` and `end_group` also work. Put group relevance on the opening row. |
+| Names and choice codes | Use an ASCII letter or underscore first, then letters, digits, or underscores. Survey names must be unique across the form. Choice codes must be unique within their list and cannot be numeric-looking or numeric-coercible, such as Infinity. Labels are display text. |
+| `required` | Blank, `no`, or `false` makes a question optional. `yes` or `true` makes it required. ASCII case and surrounding ASCII whitespace are ignored. |
+| `relevant` and `constraint` | Use the expressions below in question and group relevance and in question constraints. Blank relevance defaults to true. A blank constraint accepts any answer of the expected type. |
+
+Repeats, multi-select, calculations, defaults, readonly logic, external or filtered choices, dynamic settings, date and decimal logic, free-text predicates, and general XPath functions are outside the supported subset. Unknown columns can also affect support if they change behavior. FormProof may leave an unrelated optional plain-text question blank when it can establish a legal completion. Needed excluded logic yields **Unsupported**. [Verdicts and coverage](SEMANTICS.md#coverage-replay-and-verdicts)
+
+## Write a cell expression
+
+| Cell | Expression | Reads as |
 | --- | --- | --- |
-| Package and identifiers | Local XLSX with survey and local choices when referenced. Bind globally unique survey names, matched case-sensitively. Use ASCII letter or underscore followed by ASCII letters, digits or underscores. Preserve sheet and cell. | `age` binds `${age}`. A missing or ambiguous binding in a rule gives Unsupported. A malformed container fails import before rule checking. |
-| Questions and groups | Admit `integer`, `select_one LIST`, balanced nested `begin group` / `end group`. Accept the spaced marker and underscore marker (`begin_group`, `end_group`). Group gates belong to the opening row. | A blank child gate inherits the outer gate (S03). An unbalanced group makes the workbook structure ambiguous and fails import. |
-| Local choices | Use unique nonempty codes per list. In FP-1 codes and quoted comparison literals use the identifier alphabet above, excluding numeric-coercible strings such as Infinity. Duplicate codes, numeric-looking codes or external/filtered lists exclude that domain. Labels are display data. | With codes local/remote, comparing to 'legacy' is legal but never equal. Codes 02 and 2 exclude the list. Missing list gives Unsupported at the referring row. |
-| Required | Blank and literal `no` or `false` mean optional. Literal `yes` or `true` means required. Trim surrounding ASCII whitespace and fold ASCII case for these flags. Expressions and other spellings are excluded. | Test blank, NO, false, YES, true with a visible blank answer per S05. A nonblank `${flag}` in required gives Unsupported when needed. |
-| Expressions and placement | Admit the grammar below on question/group relevance and question constraints. Empty cells have the defaults in S03/S06. Group required/constraint settings have no FP-1 meaning and are excluded when needed. | Dot on a question constraint is accepted. Dot on group relevance gives Unsupported with its cell. |
-| Other workbook content | Display-only literal labels, hints and translations do not constrain a domain. Inspect all columns for effects. Preserve opaque row/column provenance. Unknown behavior or dependencies require S10/S11 before any projection. | An independent optional plain text question with blank logic/defaults/appearance can be left blank as a legal extension. A rule reading its text or a field with `choice_filter` needs excluded semantics. |
-| Exclusions | Repeat/multi-select, calculations, defaults, readonly logic, external data/media dependencies, dynamic settings, ordering-dependent or cyclic gates, free-text predicates, date/decimal, arbitrary XPath/functions and unknown behavioral columns are outside the matrix. | A repeat enclosing the target, a calculation feeding an ancestor, or a required out-of-cone field whose legality needs external data each gives Unsupported. |
+| `constraint` | `. >= 17 and . <= 19` | This integer answer must be between 17 and 19, inclusive. |
+| `relevant` | `${age} >= 18` | This question or group is relevant when age is at least 18. |
+| `relevant` | `${route} = 'remote'` | This question or group is relevant when route has the choice code remote. |
+
+Use `=`, `!=`, `<`, `<=`, `>`, and `>=` to compare an integer to an unquoted integer literal. Write zero as `0` and a negative number with a leading minus. Leading zeros, a leading plus, signed zero, decimals, exponent notation, and quoted numbers are excluded. The magnitude limit for integer literals and concrete answers in this profile is 999,999,999. An interval outside the profile cannot be truncated to establish coverage.
+
+For a single-select answer use `=` or `!=` with a code in single or double quotes. Names, codes, and expression keywords are case-sensitive. In a workbook cell, a quoted code can be absent from the offered list and simply never match. In a visibility policy, use an offered code.
+
+Combine comparisons with `and`, `or`, and `not(...)`. The parser groups `and` more tightly than `or`. Parentheses let you choose the grouping. Both branches must use supported logic even if one alone determines the answer.
+
+### Reading other answers
+
+Use `${name}` to read an earlier question that FormProof can prove is visible and answered whenever the expression runs. A required, always-visible question is the simplest way to meet that condition. A possibly blank or hidden source can make the check **Unsupported**. In a question's own constraint, dot and a reference to its own name both read its answer. Dot applies only in question constraints. Forward or cyclic dependencies, absolute paths, comparisons between two fields, and bare references are outside the grammar.
+
+## Write a visibility policy
+
+In **Visibility policy**, enter your condition after `When`, then supply the target name and the expected visibility after `then`. The target may be a question or group. Use question names from the **Form outline** pane. The app accepts one comparison or several comparisons joined by `and`. Each condition compares a named question with an integer or a choice code. Open the [tutorial's rule step](../tutorial.md#4-write-a-rule-3-minutes) for a complete policy you can run. Workbook expressions and policies have different grammars. In particular, policy conditions support conjunction and workbook expressions also support `or` and `not(...)`.
 
 ## Expression grammar
 
-Consume the entire cell. Names, codes and keywords are case-sensitive. ASCII space, tab, CR and LF may separate tokens. The grammar places `and` above `or` in precedence. Operators within each level associate left. `not` requires parentheses. Constraints may compare their own answer or a named question. A `${name}` self-reference to the constrained question denotes its answered value as for dot.
+The FP-1 grammar consumes the entire workbook cell. ASCII space, tab, CR, and LF can separate tokens. Operators within each Boolean precedence level associate left to right.
 
 ```ebnf
 expr       = term, { "or", term } ;
@@ -28,23 +51,17 @@ operator   = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
 constant   = integer | "'", code, "'" | '"', code, '"' ;
 ```
 
-| Operands / check | Admit | Exclude or test |
-| --- | --- | --- |
-| Answered integer vs unquoted integer | All six operators in the grammar. Literal spelling `0` or optional minus followed by a nonzero digit and zero or more digits. For the initial compatibility profile admit literal and concrete witness magnitudes at most 999,999,999. Exhaustive integer intervals must lie inside the tested profile. | At age 18 against 18, results in grammar operator order are true, false, false, true, false, true. Reject `+2`, `02`, `-0`, `1e2`, decimals, quoted numeric operands and oversized literals. A wider legal interval cannot be truncated to certify coverage. |
-| Answered select vs quoted code | Only `=` and `!=`, exact code comparison. | Code local compared to 'remote' yields false/true respectively. A relational comparison or empty string literal is excluded. |
-| Composition | Both sides must pass static support checks even if one simplifies to a constant. | At 17, `${age} = 17 or ${age} = 18 and ${age} = 19` is true. Parenthesize the first two comparisons together and it is false. An excluded function on the right yields Unsupported on the cone. |
-| Presence and references | Admit a named source comparison only when answered and visible whenever evaluated. FP-1 can establish this for an always-visible required source in complete applicants, for dot in an active constraint, or by a proved enclosing gate. Accept dependencies on earlier survey questions and a constraint's own answer. | A required age used in D3 passes. Optional age read there, missing field, forward/cyclic dependency, absolute path, field-to-field comparison, bare reference or trailing token yields Unsupported with source location. See X2. |
-| Confirmed policy | Structured field ID, type-appropriate operator and constant, target ID (question/group) and visibility bit. Restrict a select policy constant to an offered code. Apply S09 for absent answers. | A visible blank route fails to match “route differs from local”. Changing the comparison after confirmation requires a new read-back. |
-
 ## Compatibility regression manifest
 
-Use seed 5194827 and case numbers from the [200-case expression spike](../understand/spikes/expression.md). Preserve each original expression, XML node presence, lexical value and observed result. The spike compared two expression evaluators. A release run must also execute all 200 in the pinned field runtime and report outcomes, including rejected inputs. Translate paths to equivalent named bindings when exercising the FP-1 parser so that a rejected path alone cannot mask an unsafe coercion.
+The compatibility target is `@getodk/xforms-engine` **1.2.0**. The measured Node replay for T01 observed age 18 hidden and age 19 visible. A browser finding identifies the replay evaluator that actually ran. [Measured replay](../understand/prior-art-coverage.md)
 
-| Spike cases with disagreement | FP-1 exclusion to assert on a needed dependency |
+For compatibility work, preserve seed 5194827, case IDs, expressions, XML node presence, lexical values, and results from the [200-case expression spike](../understand/spikes/expression.md). Run all cases in the pinned runtime and record rejected inputs. Translate paths into named bindings when testing FP-1 operand restrictions independently of path rejection.
+
+| Spike cases | Exclusion to check |
 | --- | --- |
 | 18, 75, 183 | Node-to-node comparison, including a node compared with itself. |
-| 31, 34, 45, 70, 71, 88, 101, 131, 193 | Relational comparison with quoted string operands, including hex, exponent or whitespace variants. |
-| 33, 41, 49, 96 | Noncanonical numeric instance data, reversed operands or Boolean operands. For 33 preserve the source value `1e2` through import/replay validation. |
-| 174, 185 | Numeric-looking select/code equality or inequality and reversed operands. Preserve `02` versus `2`. |
+| 31, 34, 45, 70, 71, 88, 101, 131, 193 | Relational comparison with quoted strings, including hex, exponent, or whitespace variants. |
+| 33, 41, 49, 96 | Noncanonical numeric values, reversed operands, or Boolean operands. Preserve `1e2` in case 33. |
+| 174, 185 | Numeric-looking choice codes or reversed operands. Preserve `02` versus `2`. |
 
-For each excluded combination also place it on an upstream group or legality dependency and expect Unsupported. Retain individual IDs even when several have the same cause. Require agreement on supported fixtures in both evaluators. A newly differing combination stays excluded until the matrix and its regression evidence are revised.
+Test each exclusion on a needed group or legality dependency and expect **Unsupported**. Keep new differences outside the supported subset until the matrix and regression evidence are updated. [Open compatibility experiments](SEMANTICS.md#open-compatibility-experiments)
