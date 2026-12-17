@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 test.use({ channel: process.env.PLAYWRIGHT_CHANNEL, viewport: { width: 1100, height: 720 } });
 
-test('the public scholarship form runs in a worker and shows the replayed verdict', async ({ page }) => {
+test('the scholarship tutorial replays, repairs, and checks a new rule', async ({ page }) => {
   const site = process.env.PAGES_URL;
   if (!site) throw new Error('Set PAGES_URL to the site to verify.');
   const revision = process.env.DEPLOYED_SHA;
@@ -34,4 +35,13 @@ test('the public scholarship form runs in a worker and shows the replayed verdic
   await expect(repairVerdict.locator('.chip.Verified')).toBeVisible();
   await expect(page.getByRole('dialog').getByText('The previous applicant now meets the policy.', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('scholarship.png') });
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  const tutorial = readFileSync(new URL('../../docs/tutorial.md', import.meta.url), 'utf8');
+  const rule = /^\x60{3}text\r?\n([^\r\n]+)\r?\n\x60{3}$/mu.exec(tutorial)?.[1];
+  expect(rule, 'copyable visibility policy in docs/tutorial.md').toBeTruthy();
+  await page.getByRole('textbox', { name: 'Visibility policy' }).fill(rule);
+  await expect(finding.locator('.chip.Verified')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Confirm & check' }).click();
+  await expect(finding.locator('.chip.Verified')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('scholarship-custom-rule.png') });
 });

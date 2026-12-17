@@ -14,6 +14,8 @@ Try a repair and rerun the same policy before publishing.
 
 ![Scholarship demo showing the age-18 finding, its replay, and the verified repair](docs/assets/scholarship-demo.gif)
 
+[10-minute scholarship tutorial](docs/tutorial.md) · [What verdicts mean](docs/plan/SEMANTICS.md) · [Supported syntax](docs/plan/SUPPORTED_SYNTAX.md)
+
 ## Run locally in three commands
 
 Use the Node.js version in [`.node-version`](.node-version) and npm 11. In the root of a fresh clone, run these in order. The fast gate runs lint, type checking, and unit tests. CI also runs the full gate, including browser and mutation tests.
