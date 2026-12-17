@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "task": "S0b-fast",
+  "mode": "fast",
+  "gitSha": "7320bfddf5454d182d20690a4da225c08ac85ca4",
+  "dirty": true,
+  "nodeVersion": "v24.17.0",
+  "startedAt": "2026-12-14T14:58:50.902Z",
+  "commands": [
+    {
+      "name": "lint",
+      "command": [
+        "node",
+        "scripts/no-cheat.mjs"
+      ],
+      "exitCode": 0,
+      "durationMs": 798,
+      "signal": null,
+      "error": null,
+      "testCounts": null,
+      "passed": true
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "node",
+        "node_modules/typescript/bin/tsc",
+        "--project",
+        "tsconfig.json"
+      ],
+      "exitCode": 0,
+      "durationMs": 2192,
+      "signal": null,
+      "error": null,
+      "testCounts": null,
+      "passed": true
+    },
+    {
+      "name": "unit",
+      "command": [
+        "node",
+        "scripts/test.mjs",
+        "unit"
+      ],
+      "exitCode": 0,
+      "durationMs": 8871,
+      "signal": null,
+      "error": null,
+      "testCounts": {
+        "tests": 56,
+        "passed": 56,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "durationMs": 11865,
+  "finishedAt": "2026-12-14T14:59:02.769Z"
+}

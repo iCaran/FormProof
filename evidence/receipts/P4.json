@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "task": "P4",
+  "mode": "full",
+  "gitSha": "458992c350ca7d5b673fa5bfb403d37f2614701b",
+  "dirty": true,
+  "nodeVersion": "v24.17.0",
+  "startedAt": "2026-12-12T07:42:32.988Z",
+  "commands": [
+    {
+      "name": "lint",
+      "command": [
+        "node",
+        "scripts/no-cheat.mjs"
+      ],
+      "exitCode": 0,
+      "durationMs": 708,
+      "signal": null,
+      "error": null,
+      "testCounts": null,
+      "passed": true
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "node",
+        "node_modules/typescript/bin/tsc",
+        "--project",
+        "tsconfig.json"
+      ],
+      "exitCode": 0,
+      "durationMs": 3717,
+      "signal": null,
+      "error": null,
+      "testCounts": null,
+      "passed": true
+    },
+    {
+      "name": "unit",
+      "command": [
+        "node",
+        "scripts/test.mjs",
+        "unit"
+      ],
+      "exitCode": 0,
+      "durationMs": 9028,
+      "signal": null,
+      "error": null,
+      "testCounts": {
+        "tests": 28,
+        "passed": 28,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "passed": true
+    },
+    {
+      "name": "property",
+      "command": [
+        "node",
+        "scripts/test.mjs",
+        "property"
+      ],
+      "exitCode": 0,
+      "durationMs": 894,
+      "signal": null,
+      "error": null,
+      "testCounts": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "passed": true
+    },
+    {
+      "name": "differential",
+      "command": [
+        "node",
+        "scripts/test.mjs",
+        "differential"
+      ],
+      "exitCode": 0,
+      "durationMs": 2352,
+      "signal": null,
+      "error": null,
+      "testCounts": {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "passed": true
+    },
+    {
+      "name": "e2e",
+      "command": [
+        "node",
+        "scripts/test.mjs",
+        "e2e"
+      ],
+      "exitCode": 0,
+      "durationMs": 829,
+      "signal": null,
+      "error": null,
+      "testCounts": {
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "passed": true
+    },
+    {
+      "name": "bundle-budget",
+      "command": [
+        "node",
+        "scripts/bundle-budget.mjs"
+      ],
+      "exitCode": 0,
+      "durationMs": 196,
+      "signal": null,
+      "error": null,
+      "testCounts": null,
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "durationMs": 17728,
+  "finishedAt": "2026-12-12T07:42:50.719Z"
+}

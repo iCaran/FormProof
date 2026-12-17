@@ -1,2 +1,9 @@
 *
+!*/
+!*.json
 !.gitignore
+/mutation/baseline.json
+/mutation/core.json
+/mutation/T1b-final-core.json
+/mutation/T1b-first-core.json
+/mutation/T1b-second-core.json
