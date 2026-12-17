@@ -27,5 +27,11 @@ test('the public scholarship form runs in a worker and shows the replayed verdic
   await page.getByRole('button', { name: 'Fill next answer' }).click();
   await expect(page.getByRole('dialog').getByText(/\$\{age\} > 18 → false/)).toBeVisible();
   await expect(page.getByRole('dialog').getByText(replayLabel, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'survey!D3', exact: true })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'View repair', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply to demo copy & re-verify', exact: true }).click();
+  const repairVerdict = page.getByRole('dialog').locator('p').filter({ hasText: /^Re-verification /u });
+  await expect(repairVerdict.locator('.chip.Verified')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('The previous applicant now meets the policy.', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('scholarship.png') });
 });
