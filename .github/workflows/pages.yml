@@ -1,39 +1,117 @@
-name: GitHub Pages
+name: Release
 
 on:
   push:
-    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
 
 concurrency:
   group: formproof-pages
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      pages-artifact: ${{ steps.release.outputs.pages-artifact }}
+      revision: ${{ steps.release.outputs.revision }}
     steps:
+      - name: Validate release ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != tag || ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo "Expected a version tag such as v1.0.0 or v1.0.0-rc1" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft \
+              | jq -e '.isDraft == false'
+          fi
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
       - run: npm ci
-      - run: node scripts/ci.mjs gate B1
-      - run: npm run build:web
+      - run: node scripts/ci.mjs gate S1
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: release-gate-receipt
+          overwrite: true
+          path: evidence/receipts/S1.json
+      - name: Build the web app at the checked-out revision
+        id: release
+        run: |
+          revision=$(git rev-parse HEAD)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "pages-artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          GITHUB_SHA="$revision" npm run build:web
+      - run: npm run build:cli
       - name: Build public evidence from the deployed revision
         run: |
           node scripts/evidence-build.mjs
           cp -r evidence-site/evidence apps/web/dist/evidence
+      - name: Package tagged builds and commit notes
+        run: |
+          mkdir -p release
+          cp LICENSE apps/cli/dist/LICENSE
+          tar -czf "release/formproof-cli-$GITHUB_REF_NAME.tar.gz" -C apps/cli/dist formproof.mjs LICENSE
+          tar -czf "release/formproof-web-$GITHUB_REF_NAME.tar.gz" -C apps/web/dist .
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true)
+          range=HEAD
+          if [[ -n "$previous" ]]; then range="$previous..HEAD"; fi
+          {
+            printf '## Changes\n\n'
+            git log --no-merges --format='- %s (%h)' "$range"
+            printf '\n[Release workflow](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > release/notes.md
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-bundle
+          overwrite: true
+          path: release/
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
+          name: ${{ steps.release.outputs.pages-artifact }}
           path: apps/web/dist
 
-  deploy:
+  verify-cli:
+    name: Run packaged CLI on a clean runner
     needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Extract and run the published bundle candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-bundle
+          mkdir "$RUNNER_TEMP/clean-cli"
+          tar -xzf "formproof-cli-$GITHUB_REF_NAME.tar.gz" -C "$RUNNER_TEMP/clean-cli"
+          cd "$RUNNER_TEMP/clean-cli"
+          node formproof.mjs bench --seed 716807 --count 4 | jq -e '.checked == 4'
+
+  deploy:
+    needs: [build, verify-cli]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -47,14 +125,16 @@ jobs:
     steps:
       - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         id: pages
+        with:
+          artifact_name: ${{ needs.build.outputs.pages-artifact }}
 
   smoke:
     name: Post-deploy Playwright smoke
-    needs: deploy
+    needs: [build, deploy]
     runs-on: ubuntu-24.04
     env:
       PAGES_URL: ${{ needs.deploy.outputs.url }}
-      DEPLOYED_SHA: ${{ github.sha }}
+      DEPLOYED_SHA: ${{ needs.build.outputs.revision }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -70,4 +150,34 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: scholarship-smoke
+          overwrite: true
           path: test-results/
+
+  publish:
+    if: github.event_name == 'push'
+    needs: smoke
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publish the tested archives
+        run: |
+          tag=$GITHUB_REF_NAME
+          cli="formproof-cli-$tag.tar.gz"
+          web="formproof-web-$tag.tar.gz"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-bundle
+          existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets) || existing=
+          if [[ -z "$existing" ]]; then
+            flags=(--draft --verify-tag --title "$tag" --notes-file notes.md)
+            if [[ "$tag" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          elif [[ $(jq -r '.isDraft' <<< "$existing") == false ]]; then
+            jq -e --arg cli "$cli" --arg web "$web" \
+              '[.assets[].name] | index($cli) != null and index($web) != null' <<< "$existing"
+            exit
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$cli" "$web"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
