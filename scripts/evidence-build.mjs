@@ -84,9 +84,9 @@ function files(directory) {
   }
 }
 
-function receipts(cwd, head) {
+function receipts(cwd, head, source) {
   const directory = join(cwd, 'evidence/receipts');
-  return files(directory).filter((file) => file.endsWith('.json')).map((file) => {
+  return files(directory).filter((file) => file.endsWith('.json')).flatMap((file) => {
     let receipt;
     try {
       receipt = JSON.parse(readFileSync(join(directory, file), 'utf8').replace(/^\uFEFF/, ''));
@@ -94,6 +94,7 @@ function receipts(cwd, head) {
       // An unreadable receipt is still listed with unknown fields.
     }
     const label = labelReceipt(receipt, head);
+    if (label === labels.stale) return [];
     const name = clean(file.slice(0, -5)) + '.json';
     if (label === labels.repo) {
       return { task: unknown, sha: unknown, rows: [[label, 'Gate receipt ' + name + ' | commit and result: unknown']] };
@@ -107,7 +108,7 @@ function receipts(cwd, head) {
       rows.push([label, 'Gate step ' + clean(command?.name) + ' | exit code: ' + clean(command?.exitCode) +
         ' | passed: ' + clean(command?.passed)]);
     }
-    return { task, sha, rows };
+    return { task, sha, rows: rows.map(([kind, detail]) => [kind, detail, source]) };
   });
 }
 
@@ -173,13 +174,34 @@ function html(value) {
   })[char]);
 }
 
+function stageNotes(cwd) {
+  const path = join(cwd, 'evidence/stages.md');
+  let source;
+  try {
+    source = readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
+  } catch (error) {
+    if (error.code === 'ENOENT') return new Map();
+    throw error;
+  }
+  return new Map(source.split(/^## /m).slice(1).map((section) => {
+    const [stage, ...lines] = section.trim().split('\n');
+    return [stage.toLowerCase(), lines.join('\n').trim()];
+  }));
+}
+
+function renderNote(note) {
+  const safe = html(note).replace(/\[([^\]\n]+)\]\((https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:commit\/[a-f0-9]{40}|pull\/\d+(?:#[\w-]+)?|actions\/runs\/\d+))\)/g,
+    '<a href="$2">$1</a>');
+  return '<p>' + safe + '</p>\n';
+}
+
 function staticSite(sections) {
   const style = 'body{font:1rem/1.6 system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:70rem;color:#172c3d;background:#f4f7fa}section{background:white;padding:.5rem 1.25rem;margin:1rem 0;border:1px solid #c8d6e0;border-radius:.5rem}li{margin:.4rem 0;overflow-wrap:anywhere}strong{color:#16556b}a{color:#094da3}';
   return '<!doctype html>\n<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FormProof evidence</title><style>' + style +
-    '</style><main><h1>FormProof evidence</h1>\n' + sections.map(([title, rows]) =>
-    '<section><h2>' + html(title) + '</h2><ul>\n' + rows.map(([label, detail, url]) =>
-      '<li><strong>' + label + '</strong> | ' + html(detail) +
-      (url ? ' <a href="' + html(url) + '">Source</a>' : '') + '</li>').join('\n') +
+    '</style><main><h1>FormProof evidence</h1>\n' + sections.map(([title, rows, note]) =>
+    '<section><h2>' + html(title) + '</h2>' + (note ? renderNote(note) : '') + '<ul>\n' + rows.map(([label, detail, url]) =>
+      '<li><strong>' + label + '</strong> | ' + (label === labels.linked && url ? '' : html(detail)) +
+      (url ? ' <a href="' + html(url) + '">' + html(label === labels.linked ? detail : 'Source') + '</a>' : '') + '</li>').join('\n') +
     '\n</ul></section>').join('\n') + '\n</main></html>\n';
 }
 
@@ -195,8 +217,16 @@ export function buildEvidence(cwd = root) {
   const commits = history(cwd);
   const remote = run('git', ['remote', 'get-url', 'origin'], cwd).stdout?.trim();
   const repository = remote?.match(/^(?:https:\/\/github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?$/)?.[1];
-  const links = githubRows(commits, repository && clean(repository) === repository ? repository : null,
-    (path) => githubApi(cwd, path));
+  const head = commits[0].sha;
+  const publicRepo = repository && clean(repository) === repository ? repository : null;
+  const base = publicRepo ? 'https://github.com/' + publicRepo : null;
+  const headUrl = base ? base + '/commit/' + head : undefined;
+  const runId = process.env.GITHUB_RUN_ID;
+  const receiptSource = base && process.env.GITHUB_REPOSITORY === publicRepo &&
+    process.env.GITHUB_SHA === head && /^\d+$/.test(runId ?? '')
+    ? base + '/actions/runs/' + runId : headUrl;
+  const links = githubRows(commits, publicRepo, (path) => githubApi(cwd, path));
+  const notes = stageNotes(cwd);
   const csv = [['Label', 'Commit SHA', 'Committed at', ...trailerKeys.flatMap((key) => [key, key + ' label'])]];
   const groups = new Map();
   const counts = new Map();
@@ -207,15 +237,16 @@ export function buildEvidence(cwd = root) {
     const groupKey = stage.toLowerCase();
     if (!groups.has(groupKey)) groups.set(groupKey, { stage, rows: [] });
     const { rows } = groups.get(groupKey);
-    rows.push([labels.repo, 'Commit ' + sha + ' | committed: ' + date]);
-    rows.push(...trailerKeys.map((key) => [trailers[key].label, key + ': ' + trailers[key].value]));
+    const commitUrl = base ? base + '/commit/' + sha : undefined;
+    rows.push([labels.repo, 'Commit ' + sha + ' | committed: ' + date, commitUrl]);
+    rows.push(...trailerKeys.map((key) => [trailers[key].label, key + ': ' + trailers[key].value, commitUrl]));
     rows.push(...(links.get(sha) ?? [[labels.repo, 'GitHub metadata: unknown']]));
     csv.push([labels.repo, sha, date, ...trailerKeys.flatMap((key) => [trailers[key].value, trailers[key].label])]);
     const dimensions = ['Codex-Model', 'Codex-Effort', 'Stage'].map((key) => trailers[key]);
     const key = JSON.stringify(dimensions);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  for (const receipt of receipts(cwd, commits[0].sha)) {
+  for (const receipt of receipts(cwd, head, receiptSource)) {
     const matching = commits.filter((commit) => receipt.task !== unknown && trailer(commit, 'Task') === receipt.task);
     const exact = matching.find((commit) => commit.sha === receipt.sha);
     const stages = new Set(matching.map((commit) => stageName(commit).toLowerCase()));
@@ -227,18 +258,29 @@ export function buildEvidence(cwd = root) {
     const dimensions = JSON.parse(key);
     const [model, effort, stage] = dimensions.map(({ value }) => value);
     const label = dimensions.some(({ label }) => label === labels.builder) ? labels.builder : labels.repo;
-    return [label, 'Model: ' + model + ' | effort: ' + effort + ' | stage: ' + stage + ' | commits: ' + counts.get(key)];
+    return [label, 'Model: ' + model + ' | effort: ' + effort + ' | stage: ' + stage + ' | commits: ' + counts.get(key), headUrl];
   });
   const outputs = new Map();
   outputs.set('evidence/sessions.csv', csv.map((row) => row.map(csvCell).join(',')).join('\n') + '\n');
   outputs.set('evidence/models.md', '# Repository-observed | Commit counts by model, effort and stage\n\n' + markdown(models) + '\n');
-  const sections = [[labels.repo + ' | Commit counts by model, effort and stage', models]];
+  const pack = [
+    ['Evidence index', 'README.md'], ['Stage summaries', 'stages.md'], ['Capability matrix', 'capabilities.md'],
+    ['Model routing and bake-off', 'router.md'], ['Study results', 'study.md'], ['Failures and limitations', 'failures.md'],
+    ['Author scorecard', 'scorecard.md'],
+  ];
+  const packRows = base ? pack.map(([title, file]) =>
+    [labels.linked, title, base + '/blob/' + head + '/evidence/' + file]) : [];
+  const sections = [
+    ['Evidence pack', packRows, 'First-person stage narratives and author review are unknown.'],
+    [labels.repo + ' | Commit counts by model, effort and stage', models],
+  ];
   for (const key of [...groups.keys()].sort()) {
     const { stage, rows } = groups.get(key);
     const basename = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(key) ? '_' + key : key;
-    outputs.set('evidence/by-stage/' + basename + '.md', stageHeader + '\n\n' + markdown(rows) + '\n');
+    const note = notes.get(key) ?? 'Stage narrative: unknown.';
+    outputs.set('evidence/by-stage/' + basename + '.md', stageHeader + '\n\n' + note + '\n\n' + markdown(rows) + '\n');
     const label = stage === unknown ? labels.repo : labels.builder;
-    sections.push([label + ' | Stage ' + stage, rows]);
+    sections.push([label + ' | Stage ' + stage, rows, note]);
   }
   outputs.set('evidence-site/evidence/index.html', staticSite(sections));
   outputs.set('evidence-site/.nojekyll', '');

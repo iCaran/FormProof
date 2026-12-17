@@ -24,6 +24,10 @@ jobs:
       - run: npm ci
       - run: node scripts/ci.mjs gate B1
       - run: npm run build:web
+      - name: Build public evidence from the deployed revision
+        run: |
+          node scripts/evidence-build.mjs
+          cp -r evidence-site/evidence apps/web/dist/evidence
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
           path: apps/web/dist
