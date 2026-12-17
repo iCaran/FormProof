@@ -41,18 +41,23 @@ async function scanSecrets() {
 try {
   switch (process.argv[2]) {
     case 'gate':
+    case 'docs': {
       // Stryker's runner uses loopback IPC inside the otherwise isolated namespace.
+      const command = process.argv[2] === 'docs'
+        ? ['scripts/test-docs.mjs', 'verify']
+        : ['scripts/gate.mjs', 'full', '--task', process.argv[3] ?? 'A1'];
       run('sudo', [
         '--', 'unshare', '--net', '--', 'sh', '-c',
-        'ip link set lo up && exec setpriv --reuid "$1" --regid "$2" --clear-groups -- "$3" scripts/gate.mjs full --task "$4"',
-        'formproof-gate', String(process.getuid()), String(process.getgid()), process.execPath, process.argv[3] ?? 'A1',
+        'uid="$1"; gid="$2"; shift 2; ip link set lo up && exec setpriv --reuid "$uid" --regid "$gid" --clear-groups -- "$@"',
+        'formproof-ci', String(process.getuid()), String(process.getgid()), process.execPath, ...command,
       ], 33 * 60_000);
       break;
+    }
     case 'secrets':
       await scanSecrets();
       break;
     default:
-      throw new Error('Usage: node scripts/ci.mjs <gate [task]|secrets>');
+      throw new Error('Usage: node scripts/ci.mjs <gate [task]|docs|secrets>');
   }
 } catch (error) {
   console.error(error.message);

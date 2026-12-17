@@ -47,9 +47,11 @@ jobs:
         run: node scripts/commit-msg.mjs --range $env:PR_BASE $env:PR_HEAD
       - name: Scan for secrets
         run: node scripts/ci.mjs secrets
-      - name: Install dependencies
-        run: npm ci
-      - name: Run gate without network access
+      - name: Run documented setup commands
+        run: node scripts/test-docs.mjs setup
+      - name: Run documented tests and preview without network access
+        run: node scripts/ci.mjs docs
+      - name: Run full gate without network access
         run: node scripts/ci.mjs gate
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
@@ -60,3 +62,4 @@ jobs:
             evidence/receipts/mutation/
             evidence/receipts/browser/
             evidence/kernel-failures/
+            test-results/

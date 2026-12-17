@@ -1,5 +1,9 @@
 # FormProof evidence
 
+- [Gate receipts](receipts/) record the revision, command results, and test counts.
+- [Browser screenshots](screens/) show the scholarship finding and repair receipt.
+- [Corpus results](../docs/results/corpus-run.md) describe the sampled forms, coverage, and findings.
+
 ## Project clock
 
 | Milestone | Date (Asia/Kolkata) |
