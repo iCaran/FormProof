@@ -118,7 +118,7 @@ test('A replay can take 30 real ms while the injected clock stays before the dea
     },
     replay: async (answers, signal) => {
       await new Promise((resolve) => setTimeout(resolve, 30));
-      assert.equal(signal.aborted, false);
+      assert.ok(!signal.aborted);
       return { legal: true, matches: true, visible: !scholarshipRule.visible, answers, engineVersion: 'delayed-replay' };
     },
   });
