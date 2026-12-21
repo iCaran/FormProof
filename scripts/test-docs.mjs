@@ -52,7 +52,9 @@ async function checkPreview(commands) {
       const address = /^FormProof preview: (http:\/\/127\.0\.0\.1:\d+\/)$/u.exec(line);
       if (!address) continue;
       clearTimeout(deadline);
-      runCommand(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'tests/smoke/pages.spec.mjs'], {
+      // The offline preview serves the scholarship tutorial; evidence links are checked after deployment.
+      runCommand(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'tests/smoke/pages.spec.mjs',
+        '--grep', 'the scholarship tutorial replays, repairs, and checks a new rule'], {
         env: { ...process.env, PAGES_URL: address[1], PLAYWRIGHT_CHANNEL: process.env.FORMPROOF_BROWSER_CHANNEL ?? 'chrome' },
         timeout: 60_000,
       });
