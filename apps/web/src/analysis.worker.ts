@@ -5,6 +5,7 @@ import { parseRule } from '../../../packages/core/src/rule.ts';
 import { analyzeRule } from '../../../packages/core/src/subset.ts';
 import { verifyRule, type RuleVerdict } from '../../../packages/core/src/verify.ts';
 import { applyRepair, searchRepairs, type RepairEdit } from '../../../packages/kernel/src/repair.ts';
+import { replayTiming } from '../../replay-timing.ts';
 import { assertImportedForm, importWorkbook } from './xlsx.ts';
 
 const examples = {
@@ -96,7 +97,7 @@ export async function analyze({ file, demo, book, rule, repair, suggest, previou
   const budget = 100_000;
   let profiles = 0;
   const result: RuleVerdict | undefined = parsed ? await verifyRule(model, parsed, {
-    maxNodes: budget, onProfile: () => { profiles++; },
+    maxNodes: budget, ...replayTiming, onProfile: () => { profiles++; },
   }) : undefined;
   const repairs = suggest && parsed ? await searchRepairs(book.form, [parsed], { maxNodes: budget }) : undefined;
   const changes = old ? [...new Set([...old.keys(), ...model.nodes.keys()])].flatMap((name) =>

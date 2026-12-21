@@ -9,6 +9,8 @@ export type SearchLimits = { maxNodes?: number } & ({ maxTimeMs: number; now: ()
 type Replay = (answers: Answers, signal: AbortSignal) => Promise<{
   legal: boolean; matches: boolean; visible: boolean; answers: Answers; engineVersion: string;
 }>;
+/** Wake asynchronously after a delay and return a function that cancels the wakeup. */
+type ScheduleDeadline = (delayMs: number, wake: () => void) => () => void;
 type Reason = 'budget_exhausted' | 'incomplete_domain' | 'no_matching_applicant' |
   'replay_unavailable' | 'replay_rejected' | 'replay_disagreement' | 'replay_timeout' | 'replay_error';
 type TraceStep = { field: string; source: string; expression: string; result: boolean | null };
@@ -125,38 +127,43 @@ function evidence(model: FormModel, applicant: Applicant) {
   return { answers: Object.freeze(Object.fromEntries(answers)), trace };
 }
 
-async function replayWithDeadline(replay: Replay, answers: Answers, remainingMs: number | undefined) {
+async function replayWithDeadline(replay: Replay, answers: Answers, remainingTime: () => number | undefined,
+  remainingMs: number | undefined, scheduleDeadline: ScheduleDeadline | undefined) {
   const controller = new AbortController();
-  if (remainingMs === undefined) return replay(answers, controller.signal);
+  if (remainingMs === undefined || !scheduleDeadline) return replay(answers, controller.signal);
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
   const deadline = new Promise<never>((_, reject) => {
-    const schedule = (remaining: number) => {
-      // Larger delays wrap or fire early in common runtimes.
-      const delay = Math.min(Math.ceil(remaining), 0x7fffffff);
-      timer = setTimeout(() => {
-        if (remaining > delay) {
-          schedule(remaining - delay);
+    const wake = () => {
+      try {
+        const remaining = remainingTime()!;
+        if (remaining > 0) {
+          cancel = scheduleDeadline(remaining, wake);
           return;
         }
         const error = new Error('Replay deadline expired');
         error.name = 'TimeoutError';
         reject(error);
         controller.abort(error);
-      }, delay);
+      } catch (error) {
+        reject(error);
+        controller.abort(error);
+      }
     };
-    schedule(remainingMs);
+    cancel = scheduleDeadline(remainingMs, wake);
   });
   try {
     return await Promise.race([replay(answers, controller.signal), deadline]);
   } finally {
-    clearTimeout(timer);
+    cancel?.();
   }
 }
 
-/** Check a policy. Only an independent replay can promote a search witness to Counterexample. */
+/** Check a policy. Only an independent replay can promote a search witness to Counterexample.
+ * A timed external replay needs a host scheduler to interrupt pending work. The clock is also checked after replay.
+ */
 export async function verifyRule(model: FormModel, rule: ConfirmedRule,
-  options: SearchLimits & { replay?: Replay; onProfile?: () => void } = {}): Promise<RuleVerdict> {
+  options: SearchLimits & { replay?: Replay; onProfile?: () => void; scheduleDeadline?: ScheduleDeadline } = {}): Promise<RuleVerdict> {
   const budget = searchBudget(options);
   const scope = analyzeRule(model, rule);
   if (!scope.supported) return { verdict: 'Unsupported', issues: scope.issues, replayEngines: [] };
@@ -216,7 +223,7 @@ export async function verifyRule(model: FormModel, rule: ConfirmedRule,
       if (options.replay) {
         const remainingMs = budget.remainingTime();
         if (remainingMs === 0) return inconclusive('budget_exhausted');
-        replay = await replayWithDeadline(options.replay, candidate.answers, remainingMs);
+        replay = await replayWithDeadline(options.replay, candidate.answers, budget.remainingTime, remainingMs, options.scheduleDeadline);
       }
       const engine = replay?.engineVersion;
       if (typeof engine === 'string' && engine.trim() && !replayEngines.includes(engine)) replayEngines.push(engine);

@@ -4,6 +4,7 @@ import { openAsBlob } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
+import { replayTiming } from '../../replay-timing.ts';
 import { importWorkbook } from '../../web/src/xlsx.ts';
 import { buildModel, checkForm, generateRespondents, parseRule, respondentsCsv, verifyRule } from '../../../packages/core/src/index.mjs';
 import { ruleBindingIssues } from '../../../packages/core/src/subset.ts';
@@ -86,7 +87,7 @@ async function inspect(command, path, maxNodes, rules) {
   if (command === 'generate') return { ...context, ...generateRespondents(model, { maxNodes }) };
   if (command === 'prove') {
     const [rule] = policies;
-    return { ...context, rule, ...await verifyRule(model, rule, { maxNodes }) };
+    return { ...context, rule, ...await verifyRule(model, rule, { maxNodes, ...replayTiming }) };
   }
   const scan = checkForm(model, { maxNodes });
   if (scan.issues) return /** @type {const} */ ({ ...context, verdict: 'Unsupported', issues: scan.issues });
