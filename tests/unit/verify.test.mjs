@@ -109,6 +109,22 @@ test('Node and time stops cannot publish a proof or a late replay', async () => 
   assert.ok(!Object.hasOwn(late, 'counterexample'));
 });
 
+test('A replay can take 30 real ms while the injected clock stays before the deadline', async () => {
+  const result = await verifyRule(buildModel(scholarship()), scholarshipRule, {
+    maxTimeMs: 10, now: () => 100,
+    scheduleDeadline: (delay, wake) => {
+      const timer = setTimeout(wake, delay);
+      return () => clearTimeout(timer);
+    },
+    replay: async (answers, signal) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      assert.ok(!signal.aborted);
+      return { legal: true, matches: true, visible: !scholarshipRule.visible, answers, engineVersion: 'delayed-replay' };
+    },
+  });
+  assert.equal(result.verdict, verdicts.counterexample, result.reason);
+});
+
 test('A stalled replay reaches its deadline, aborts and allows a fresh check', async ({ mock }) => {
   mock.timers.enable({ apis: ['setTimeout'] });
   const model = buildModel(scholarship());
@@ -116,7 +132,10 @@ test('A stalled replay reaches its deadline, aborts and allows a fresh check', a
   const maxTimeMs = 10;
   let clock = start;
   let signal;
-  const limits = { maxTimeMs, now: () => clock };
+  const limits = { maxTimeMs, now: () => clock, scheduleDeadline: (delay, wake) => {
+    const timer = setTimeout(wake, delay);
+    return () => clearTimeout(timer);
+  } };
   const check = verifyRule(model, scholarshipRule, {
     ...limits,
     onProfile: () => { clock = start + 4; },
@@ -131,7 +150,7 @@ test('A stalled replay reaches its deadline, aborts and allows a fresh check', a
   mock.timers.tick(5);
   assert.ok(!(await byNextTurn()));
 
-  clock = start + maxTimeMs;
+  clock = start + maxTimeMs + 1;
   mock.timers.tick(1);
   const timeout = await byNextTurn();
   assert.equal(timeout?.verdict, verdicts.inconclusive, 'replay must settle at the deadline');
@@ -149,6 +168,7 @@ test('A stalled replay reaches its deadline, aborts and allows a fresh check', a
   });
   assert.equal(fresh.verdict, verdicts.counterexample);
   assert.notEqual(freshSignal, signal);
+  clock += maxTimeMs;
   mock.timers.tick(maxTimeMs);
   assert.ok(!freshSignal.aborted);
 });
