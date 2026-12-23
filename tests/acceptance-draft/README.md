@@ -1,6 +1,6 @@
 # Draft acceptance tests
 
-The cases use [PRD](../../docs/plan/PRD.md), [SEMANTICS](../../docs/plan/SEMANTICS.md) and [SUPPORTED_SYNTAX](../../docs/plan/SUPPORTED_SYNTAX.md) as the behavior contract. The 20 defect workbooks live in `fixtures.mjs`. `core.test.mjs` adds passing controls, replay checks and the scholarship revision sequence.
+The cases use [PRD](../../docs/plan/PRD.md), [SEMANTICS](../../docs/plan/SEMANTICS.md) and [SUPPORTED_SYNTAX](../../docs/plan/SUPPORTED_SYNTAX.md) as the behavior contract. The defect workbooks live in `fixtures.mjs`. `core.test.mjs` adds passing controls, replay checks and the scholarship revision sequence.
 
 `packages/core/src/api.d.ts` was absent in this checkout. Once it is available, bind the tests to the public stubs through a test adapter in this directory. The adapter should translate the workbook grids, confirmed rules and public results. Keep all validation, search and verdict decisions in the system under test.
 

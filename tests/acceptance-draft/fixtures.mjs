@@ -39,6 +39,14 @@ function defect(name, form, expected, rule = scholarshipRule) {
   return { name, form, rule, expected };
 }
 
+export function integerBoundsForm(constraint = '') {
+  const { survey } = workbook(age(constraint), row('integer', 'followup', { constraint: '. = 0' }));
+  return { survey };
+}
+
+export const missingIntegerBounds = defect('D21 neither age bound is declared', integerBoundsForm(),
+  { verdict: 'Inconclusive', reason: 'incomplete_domain', field: 'age', missingBound: 'both' });
+
 export const defectFixtures = [
   // Protects the lower inclusive edge of scholarship eligibility (PRD AC-4.1, S16).
   defect('D01 strict scholarship threshold', scholarship(), scholarshipExpectations.original),
@@ -115,4 +123,6 @@ export const defectFixtures = [
   defect('D20 field-to-field comparison in a required constraint', workbook(age(), followup(),
     row('integer', 'seats', { required: 'yes', constraint: '. = ${age}' })),
     { verdict: 'Unsupported', source: 'survey!F4' }),
+  // Protects against losing both missing sides of an integer domain diagnosis (issue #14, S14).
+  missingIntegerBounds,
 ];
