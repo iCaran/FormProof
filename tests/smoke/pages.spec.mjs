@@ -3,6 +3,32 @@ import { expect, test } from '@playwright/test';
 
 test.use({ channel: process.env.PLAYWRIGHT_CHANNEL, viewport: { width: 1100, height: 720 } });
 
+test('the public evidence index links to reachable proof', async ({ page, request }) => {
+  test.setTimeout(600_000);
+  const site = process.env.PAGES_URL;
+  if (!site) throw new Error('Set PAGES_URL to the site to verify.');
+  const target = new URL(site);
+  target.pathname = target.pathname.replace(/\/?$/u, '/') + 'evidence/';
+  target.search = '';
+  target.hash = '';
+
+  const response = await page.goto(target.href);
+  expect(response?.status() === 200, target.href).toBeTruthy();
+  await expect(page.getByRole('heading', { level: 1, name: 'FormProof evidence', exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('evidence-index.png') });
+
+  const links = await page.locator('main a[href]').evaluateAll((anchors) =>
+    [...new Set(anchors.map((anchor) => anchor.href))]);
+  expect(links.length, 'evidence index must contain proof links').toBeGreaterThan(0);
+  for (let i = 0; i < links.length; i += 8) {
+    await Promise.all(links.slice(i, i + 8).map(async (url) => {
+      const proof = await request.get(url);
+      expect(proof.status() === 200, `${url} returned ${proof.status()}`).toBeTruthy();
+      await proof.dispose();
+    }));
+  }
+});
+
 test('the scholarship tutorial replays, repairs, and checks a new rule', async ({ page }) => {
   const site = process.env.PAGES_URL;
   if (!site) throw new Error('Set PAGES_URL to the site to verify.');
