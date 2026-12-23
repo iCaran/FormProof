@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildModel, verifyRule } from '../../packages/core/src/index.mjs';
-import { integerBoundsForm, missingIntegerBounds } from '../acceptance-draft/fixtures.mjs';
+import { integerBoundsForm, missingIntegerBounds } from '../acceptance-draft/integer-bounds.mjs';
 
 test('The issue #14 fixture is inconclusive until both integer bounds are declared', async () => {
   const { form, rule, expected } = missingIntegerBounds;

@@ -4,7 +4,7 @@
 
 [Issue #14](https://github.com/iCaran/FormProof/issues/14), semantics S14, base `63851c7`.
 
-D21 in `tests/acceptance-draft/fixtures.mjs` adds the missing case where neither integer bound is declared. The shrink has two survey rows and no choices. The required `age` drives the policy and the always-visible `followup` supplies its target. Its singleton constraint `. = 0` isolates the open domain to `age`. Removing that constraint makes the verifier include `followup` in the diagnosis as well.
+D21 in `tests/acceptance-draft/integer-bounds.mjs` adds the missing case where neither integer bound is declared. The shrink has two survey rows and no choices. The required `age` drives the policy and the always-visible `followup` supplies its target. Its singleton constraint `. = 0` isolates the open domain to `age`. Removing that constraint makes the verifier include `followup` in the diagnosis as well.
 
 `node --test tests/unit/integer-bounds.test.mjs` exited 0 with 1 test passed. A separate in-process check called `verifyRule(buildModel(form), rule)` and rendered each result with `renderReport(result, 'html')`.
 
@@ -16,6 +16,8 @@ D21 in `tests/acceptance-draft/fixtures.mjs` adds the missing case where neither
 | `. >= 17 and . <= 19` | Verified | — | Complete, match `{"age":18}` |
 
 The missing-bound expectation is `both` for D21. The structured results and HTML for all three open domains omit the missing side. The draft fixture records that expectation and the unit test checks the verdict, reason, affected field and bounded control. Issue #14 remains open.
+
+The first CI run found that adding D21 to the shared fixture array changed the existing repair benchmark from 16/20 to 16/21. The draft acceptance suite now includes D21 separately and the focused unit test uses the same fixture. The repair benchmark still runs the original 20 cases.
 
 ## verify-claims on PR #39
 
