@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import {
   age, coverage, defectFixtures, followup, row, scholarship, scholarshipExpectations, scholarshipRule, verdicts, workbook,
 } from './fixtures.mjs';
+import { missingIntegerBounds } from './integer-bounds.mjs';
 
 const adapterPath = process.env.FORMPROOF_ACCEPTANCE_ADAPTER;
 assert.ok(adapterPath, 'P4 needs a test adapter bound to the declarations in packages/core/src/api.d.ts');
@@ -20,7 +21,7 @@ function assertVerified(result, rule) {
 }
 
 // Each fixture carries its own one-line protection comment beside the workbook and expected verdict.
-for (const { name, form, rule, expected } of defectFixtures) {
+for (const { name, form, rule, expected } of [...defectFixtures, missingIntegerBounds]) {
   test(name, async () => {
     const result = await check(form, rule);
     assert.equal(result.verdict, expected.verdict);
