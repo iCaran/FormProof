@@ -212,6 +212,33 @@ async function revisionFile(name, { survey, choices }) {
     buffer: Buffer.from(await file.arrayBuffer()) };
 }
 
+journey('missing-integer-bounds', 'T2-06 | Explain which integer bounds are missing', async (page, audit) => {
+  const editor = page.getByRole('textbox', { name: 'Visibility policy' });
+  const confirm = page.getByRole('button', { name: 'Confirm & check' });
+  const finding = page.locator('#finding');
+  for (const [constraint, explanation] of [
+    ['. >= 17', 'age is missing its upper bound.'],
+    ['. <= 19', 'age is missing its lower bound.'],
+    ['', 'age is missing both bounds.'],
+    ['. >= 17 and . <= 19', null],
+  ]) {
+    const file = await revisionFile('integer-bounds.xlsx', workbook(age(constraint), followup()));
+    await page.locator('#file').setInputFiles(file);
+    await editor.fill('When age >= 18 then followup must be visible');
+    await confirm.click();
+    if (explanation) {
+      await finding.locator('.chip.Inconclusive').waitFor();
+      assert.ok((await finding.textContent()).includes(explanation));
+      if (constraint) assert.match(await finding.textContent(), /survey!F2/u);
+      if (!constraint) await page.screenshot({ path: `${receipts}/missing-integer-bounds.png`, fullPage: true });
+    } else {
+      await finding.locator('.chip.Verified').waitFor();
+      assert.doesNotMatch(await finding.textContent(), /missing.*bound/iu);
+    }
+  }
+  await audit('bounded control');
+});
+
 journey('optional-constraint-replay', 'Replay a blank optional answer after its constraint changes', async (page, audit) => {
   const original = workbook(age(), followup('${age} > 18'), row('integer', 'seats'));
   const revised = workbook(age(), followup(), row('integer', 'seats', { constraint: '. mod 2 = 0' }));
