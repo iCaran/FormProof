@@ -1,0 +1,3 @@
+{"type":"session_meta","timestamp":"2026-12-06T01:00:00Z","payload":{"id":"019ef47f-704c-7100-8888-111111111111","timestamp":"2026-12-06T01:00:00Z","thread_source":"user"}}
+{"type":"response_item","timestamp":"2026-12-06T01:01:00Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Authorization: Basic dXNlcjpwYXNz\nTry postgresql://demo%40user:p%40ss%2Fword@localhost:5432/fixture"}]}}
+{"type":"response_item","timestamp":"2026-12-06T01:02:00Z","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"The fixture report used Bearer ab9~+/."}]}}
