@@ -38,8 +38,8 @@ export function redact(text) {
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_TOKEN]')
     .replace(authorizationHeader, redactAuthorization)
     .replace(/(\b[a-z][a-z\d+.-]*:\/\/)[^/\s:@?#"'`]*:[^/\s@?#"'`]*@/gi, '$1[REDACTED_TOKEN]@')
-    .replace(/\b(bearer[ \t]+)[A-Za-z0-9+/._~-]+=*/gi, '$1[REDACTED_TOKEN]')
-    .replace(/\b(basic[ \t]+)([A-Za-z0-9+/]+={0,2})/gi, (match, scheme, credential) =>
+    .replace(/\b(bearer\s+)[A-Za-z0-9+/._~=-]+/gi, '$1[REDACTED_TOKEN]')
+    .replace(/\b(basic\s+)([A-Za-z0-9+/]+={0,2})/gi, (match, scheme, credential) =>
       // An unpadded Basic credential decodes to user:password.
       credential.endsWith('=') || Buffer.from(credential, 'base64').includes(0x3a) ? scheme + redactedToken : match)
     .replace(/\b(?:github_pat_|gh[pousr]_|sk-(?:proj-|svcacct-)?|xox[baprs]-|AKIA|ASIA|AIza)[A-Za-z0-9_-]{12,}\b/g,

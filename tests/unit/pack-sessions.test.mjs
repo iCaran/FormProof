@@ -51,7 +51,7 @@ test('redacts Basic credentials with zero, one or two padding characters', () =>
   for (const userInfo of ['user:pass', 'user:pw', 'u:pw', 'u:p']) {
     const encoded = Buffer.from(userInfo).toString('base64');
     for (const credential of new Set([encoded, encoded.replace(/=+$/, '')])) {
-      for (const prefix of ['Authorization: Basic ', 'bAsIc\t']) {
+      for (const prefix of ['Authorization: Basic ', 'bAsIc\t', 'Basic\r\n ']) {
         assert.equal(redact(prefix + credential), prefix + '[REDACTED_TOKEN]');
       }
     }
@@ -69,6 +69,8 @@ test('redacts authorization header values and standalone bearer tokens', () => {
     ["curl -H 'Authorization: Basic ", 'dTpw', "' https://fixture.test"],
     ['Bearer ', 'abc~+/', '; next step'],
     ['Bearer ', 'ghp_' + 'a1'.repeat(19) + '.suffix', ''],
+    ['Bearer ', 'fixture=opaque==', ''],
+    ['Bearer\r\n ', 'wrapped-demo-token', ''],
   ];
   for (const [prefix, credential, suffix] of headers) {
     assert.equal(redact(prefix + credential + suffix), prefix + marker + suffix);
