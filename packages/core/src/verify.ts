@@ -13,10 +13,12 @@ type Replay = (answers: Answers, signal: AbortSignal) => Promise<{
 type ScheduleDeadline = (delayMs: number, wake: () => void) => () => void;
 type Reason = 'budget_exhausted' | 'incomplete_domain' | 'no_matching_applicant' |
   'replay_unavailable' | 'replay_rejected' | 'replay_disagreement' | 'replay_timeout' | 'replay_error';
+type MissingIntegerBound = { field: string; missingBound: 'lower' | 'upper' | 'both' };
 type TraceStep = { field: string; source: string; expression: string; result: boolean | null };
 export type RuleVerdict = { replayEngines: readonly string[] } & (
   | { verdict: 'Unsupported'; issues: readonly Issue[] }
-  | { verdict: 'Inconclusive'; reason: Reason; visited: number; sources: string[]; fields?: string[] }
+  | { verdict: 'Inconclusive'; reason: Reason; visited: number; sources: string[]; fields?: string[];
+      missingBounds?: MissingIntegerBound[] }
   | { verdict: 'Verified'; complete: true; visited: number; match: Answers }
   | { verdict: 'Counterexample'; visited: number; counterexample: {
       answers: Answers; trace: TraceStep[]; expectedVisible: boolean; observedVisible: boolean; engineVersion: string;
@@ -168,13 +170,25 @@ export async function verifyRule(model: FormModel, rule: ConfirmedRule,
   const scope = analyzeRule(model, rule);
   if (!scope.supported) return { verdict: 'Unsupported', issues: scope.issues, replayEngines: [] };
   const replayEngines: string[] = [];
-  const inconclusive = (reason: Reason, fields?: string[]): RuleVerdict => ({
+  const inconclusive = (reason: Reason, fields?: string[]): Extract<RuleVerdict, { verdict: 'Inconclusive' }> => ({
     verdict: 'Inconclusive', reason, visited: budget.visited, fields, replayEngines,
     sources: [...new Set((fields ?? [...model.nodes.keys()]).flatMap((name) => {
       const node = model.nodes.get(name)!;
       return [node.constraint.cell, node.relevant.cell].filter(({ text }) => text.trim()).map(({ source }) => source);
     }))],
   });
+  const incompleteDomain = (incomplete: ReadonlySet<string>): RuleVerdict => {
+    const fields = [...incomplete];
+    const missingBounds = fields.flatMap<MissingIntegerBound>((field) => {
+      const { domain } = model.nodes.get(field)!;
+      if (domain.kind !== 'integer') return [];
+      const { lower, upper } = domain.bounds;
+      if (lower !== undefined && upper !== undefined) return [];
+      const missingBound = lower === undefined ? (upper === undefined ? 'both' : 'lower') : 'upper';
+      return [{ field, missingBound }];
+    });
+    return { ...inconclusive('incomplete_domain', fields), missingBounds };
+  };
   const extension = { answers: new Map<string, Answer>(), visibility: new Map<string, boolean>() };
   for (const component of scope.components) {
     let found = false;
@@ -185,7 +199,7 @@ export async function verifyRule(model: FormModel, rule: ConfirmedRule,
       return true;
     });
     if (budget.expired()) return inconclusive('budget_exhausted');
-    if (!found) return incomplete.size ? inconclusive('incomplete_domain', [...incomplete])
+    if (!found) return incomplete.size ? incompleteDomain(incomplete)
       : inconclusive('no_matching_applicant', component);
   }
   const observed: { match?: Answers; candidate?: ReturnType<typeof evidence> } = {};
@@ -236,7 +250,7 @@ export async function verifyRule(model: FormModel, rule: ConfirmedRule,
       return inconclusive(error instanceof Error && error.name === 'TimeoutError' ? 'replay_timeout' : 'replay_error');
     }
   }
-  if (incomplete.size) return inconclusive('incomplete_domain', [...incomplete]);
+  if (incomplete.size) return incompleteDomain(incomplete);
   return observed.match ? { verdict: 'Verified', complete: true, visited: budget.visited, match: observed.match, replayEngines }
     : inconclusive('no_matching_applicant');
 }

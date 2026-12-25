@@ -89,6 +89,14 @@ const reasons = {
   replay_rejected: 'The replay evaluator rejected the applicant.', replay_disagreement: 'The two evaluators disagreed.',
   replay_timeout: 'Replay reached its time limit.', replay_error: 'Replay could not finish.',
 };
+function inconclusiveExplanation(result: Extract<NonNullable<Snapshot['result']>, { verdict: 'Inconclusive' }>) {
+  if (!result.missingBounds?.length) {
+    return `${reasons[result.reason]} ${[...(result.fields ?? []), ...result.sources].join(' · ')}`;
+  }
+  const details = result.missingBounds.map(({ field, missingBound }) =>
+    `${field} is missing ${missingBound === 'both' ? 'both bounds' : `its ${missingBound} bound`}.`);
+  return [...details, ...result.sources].join(' · ');
+}
 function findings(message = '') {
   const result = snapshot?.result, target = snapshot?.fields.find(({ name }) => name === snapshot?.target);
   get('status').textContent = message || (result ? `${result.verdict} · ${target?.label ?? 'visibility policy'}` :
@@ -109,7 +117,7 @@ function findings(message = '') {
     commands.append(action('Open replay →', () => replay(snapshot!, 0), 'primary'));
   } else {
     const explanation = result.verdict === 'Verified' ? 'All permitted applicant profiles matching this policy meet its visibility requirement.' :
-      result.verdict === 'Inconclusive' ? `${reasons[result.reason]} ${[...(result.fields ?? []), ...result.sources].join(' · ')}` :
+      result.verdict === 'Inconclusive' ? inconclusiveExplanation(result) :
       result.issues.map(({ source, feature }) => `${source} · ${feature}`).join('\n');
     card.append(el('p', explanation));
   }
