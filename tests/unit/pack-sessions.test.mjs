@@ -46,3 +46,46 @@ test('redacts personal paths, email and credentials while retaining metadata', (
     .replace('C:\\Users\\Sample', '[REDACTED_HOME]').replace('file:///home/sample', '[REDACTED_HOME]');
   assert.equal(redact(input), expected);
 });
+
+test('redacts Basic credentials with zero, one or two padding characters', () => {
+  for (const userInfo of ['user:pass', 'user:pw', 'u:pw', 'u:p']) {
+    const encoded = Buffer.from(userInfo).toString('base64');
+    for (const credential of new Set([encoded, encoded.replace(/=+$/, '')])) {
+      for (const prefix of ['Authorization: Basic ', 'bAsIc\t']) {
+        assert.equal(redact(prefix + credential), prefix + '[REDACTED_TOKEN]');
+      }
+    }
+  }
+});
+
+test('redacts authorization header values and standalone bearer tokens', () => {
+  const marker = '[REDACTED_TOKEN]';
+  const headers = [
+    ['AUTHORIZATION:\tBearer ', 'ABC.def_123-~+/==', '\r\nX-Trace: keep'],
+    ['"authorization": "Bearer ', 'short', '", "status": 200'],
+    ["'Authorization' = '", 'opaque_demo', "'"],
+    ['Authorization: ', 'Digest username="sample-user", response="sample-response"', '\nAccept: text/plain'],
+    ['Proxy-Authorization: ', 'Demo fixture-credential', ''],
+    ["curl -H 'Authorization: Basic ", 'dTpw', "' https://fixture.test"],
+    ['Bearer ', 'abc~+/', '; next step'],
+    ['Bearer ', 'ghp_' + 'a1'.repeat(19) + '.suffix', ''],
+  ];
+  for (const [prefix, credential, suffix] of headers) {
+    assert.equal(redact(prefix + credential + suffix), prefix + marker + suffix);
+  }
+});
+
+test('redacts URL user and password while preserving scheme, host and path', () => {
+  const marker = '[REDACTED_TOKEN]';
+  for (const [scheme, userInfo] of [
+    ['https', 'sample:secret'],
+    ['postgresql', 'demo%40user:p%40ss%2Fword'],
+    ['git+ssh', 'sample:secret'],
+    ['ftp', ':secret'],
+  ]) {
+    const suffix = '@localhost:8080/path?q=keep#section';
+    assert.equal(redact(scheme + '://' + userInfo + suffix), scheme + '://' + marker + suffix);
+  }
+  const plainUrl = new URL('https://localhost:8080/path/sample:secret@example');
+  assert.equal(redact(plainUrl.href), plainUrl.href);
+});

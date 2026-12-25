@@ -17,18 +17,36 @@ const tokenFields = ['input_tokens', 'cached_input_tokens', 'cache_write_input_t
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const unique = (items) => [...new Set(items.filter((item) => item != null))];
 const git = (...args) => execFileSync('git', args, { cwd: root, maxBuffer: 32 * 1024 * 1024 });
+const redactedToken = '[REDACTED_TOKEN]';
+const authorizationHeader = new RegExp(
+  String.raw`(["'])((?:proxy-)?authorization[ \t]*:[ \t]*)((?:\\[^\r\n]|(?!\1)[^\\\r\n])*)\1` +
+  String.raw`|(\b(?:proxy-)?authorization\b["']?[ \t]*[:=][ \t]*)` +
+  String.raw`(?:"((?:\\[^\r\n]|[^"\\\r\n])*)"|'((?:\\[^\r\n]|[^'\\\r\n])*)'|([^\r\n]+))`,
+  'gi',
+);
+
+function redactAuthorization(_match, wrapper, wrappedHeader, wrappedValue, header, doubleQuoted, singleQuoted, unquoted) {
+  const value = wrappedValue ?? doubleQuoted ?? singleQuoted ?? unquoted;
+  const scheme = /^(?:basic|bearer)[ \t]+/i.exec(value)?.[0] ?? '';
+  if (wrapper) return wrapper + wrappedHeader + scheme + redactedToken + wrapper;
+  const quote = doubleQuoted != null ? '"' : singleQuoted != null ? "'" : '';
+  return header + quote + scheme + redactedToken + quote;
+}
 
 export function redact(text) {
   return text
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_TOKEN]')
+    .replace(authorizationHeader, redactAuthorization)
+    .replace(/(\b[a-z][a-z\d+.-]*:\/\/)[^/\s:@?#"'`]*:[^/\s@?#"'`]*@/gi, '$1[REDACTED_TOKEN]@')
+    .replace(/\b(bearer[ \t]+)[A-Za-z0-9+/._~-]+=*/gi, '$1[REDACTED_TOKEN]')
+    .replace(/\b(basic[ \t]+)([A-Za-z0-9+/]+={0,2})/gi, (match, scheme, credential) =>
+      // An unpadded Basic credential decodes to user:password.
+      credential.endsWith('=') || Buffer.from(credential, 'base64').includes(0x3a) ? scheme + redactedToken : match)
     .replace(/\b(?:github_pat_|gh[pousr]_|sk-(?:proj-|svcacct-)?|xox[baprs]-|AKIA|ASIA|AIza)[A-Za-z0-9_-]{12,}\b/g,
       '[REDACTED_TOKEN]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED_TOKEN]')
-    .replace(/\b(bearer\s+)[A-Za-z0-9+/._~=-]{12,}/gi, '$1[REDACTED_TOKEN]')
-    .replace(/\b(basic\s+)[A-Za-z0-9+/]{12,}={1,2}/gi, '$1[REDACTED_TOKEN]')
-    .replace(/(\b(?:[\w-]*(?:api[_-]?key|secret|password|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token)|token|authorization)\b["']?\s*[:=]\s*["']?)([A-Za-z0-9+/._~%=-]{8,})/gi,
+    .replace(/(\b(?:[\w-]*(?:api[_-]?key|secret|password|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token)|token)\b["']?\s*[:=]\s*["']?)([A-Za-z0-9+/._~%=-]{8,})/gi,
       '$1[REDACTED_TOKEN]')
-    .replace(/(\b(?:https?|ssh):\/\/)[^/\s:@]+:[^/\s@]+@/gi, '$1[REDACTED_TOKEN]@')
     .replace(/(?<![\w@])[\w.!#$%&'*+=?^{|}~-]+(?:@|%40)(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, '[REDACTED_EMAIL]')
     .replace(/(?:file:\/\/\/(?:[A-Z]:[\\/]+)?|[A-Z]:[\\/]+|(?<![\w:/])[\\/])(?:Users|home|mnt[\\/]+[a-z][\\/]+Users)[\\/]+[^\\/\s"'`<>,;]+/gi,
       '[REDACTED_HOME]')
