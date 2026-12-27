@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,22 +17,111 @@ const tokenFields = ['input_tokens', 'cached_input_tokens', 'cache_write_input_t
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const unique = (items) => [...new Set(items.filter((item) => item != null))];
 const git = (...args) => execFileSync('git', args, { cwd: root, maxBuffer: 32 * 1024 * 1024 });
+const redactedToken = '[REDACTED_TOKEN]';
+const authorizationKey = String.raw`(?:proxy-)?authorization`;
+const credentialKey = String.raw`(?:[\w-]*(?:api[_-]?key|secret|password|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token)|token)`;
+const structuredCredentialKey = new RegExp(String.raw`\b(?:${authorizationKey}|${credentialKey})$`, 'i');
+const credentialField = new RegExp(String.raw`(\b${credentialKey}\b["']?\s*[:=]\s*["']?)([A-Za-z0-9+/._~%=-]{8,})`, 'gi');
+const authorizationHeader = new RegExp(
+  String.raw`(["'])(${authorizationKey}\s*:\s*)((?:\\[^\r\n]|(?!\1)[^\\\r\n])*)\1` +
+  String.raw`|(\b${authorizationKey}\b["']?\s*[:=]\s*)` +
+  String.raw`(?:"((?:\\[^\r\n]|[^"\\\r\n])*)"|'((?:\\[^\r\n]|[^'\\\r\n])*)'|(\S[^\r\n]*))`,
+  'gi',
+);
+
+function redactAuthorization(_match, wrapper, wrappedHeader, wrappedValue, header, doubleQuoted, singleQuoted, unquoted) {
+  const value = wrappedValue ?? doubleQuoted ?? singleQuoted ?? unquoted;
+  const scheme = /^(?:basic|bearer)[ \t]+/i.exec(value)?.[0] ?? '';
+  if (wrapper) return wrapper + wrappedHeader + scheme + redactedToken + wrapper;
+  const quote = doubleQuoted != null ? '"' : singleQuoted != null ? "'" : '';
+  return header + quote + scheme + redactedToken + quote;
+}
+
+const redactions = [
+  ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, redactedToken],
+  ['authorization header', authorizationHeader, redactAuthorization],
+  ['URL user-info', /(\b[a-z][a-z\d+.-]*:\/\/)[^\s/?#@]+@/gi, '$1[REDACTED_TOKEN]@'],
+  ['Bearer credential', /\b(bearer\s+)[A-Za-z0-9+/._~=-]+/gi, '$1[REDACTED_TOKEN]'],
+  ['Basic credential', /\b(basic\s+)([A-Za-z0-9+/]+={0,2})/gi, (match, scheme, credential) =>
+    // An unpadded Basic credential decodes to user:password.
+    credential.endsWith('=') || Buffer.from(credential, 'base64').includes(0x3a) ? scheme + redactedToken : match],
+  ['provider token', /\b(?:github_pat_|gh[pousr]_|sk-(?:proj-|svcacct-)?|xox[baprs]-|AKIA|ASIA|AIza)[A-Za-z0-9_-]{12,}\b/g, redactedToken],
+  ['JWT', /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, redactedToken],
+  ['credential field', credentialField, '$1[REDACTED_TOKEN]'],
+  ['email address', /(?<![\w@])[\w.!#$%&'*+=?^{|}~-]+(?:@|%40)(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, '[REDACTED_EMAIL]'],
+  ['home directory', /(?:file:\/\/\/(?:[A-Z]:[\\/]+)?|[A-Z]:[\\/]+|(?<![\w:/])[\\/])(?:Users|home|mnt[\\/]+[a-z][\\/]+Users)[\\/]+[^\\/\s"'`<>,;]+/gi,
+    '[REDACTED_HOME]'],
+  ['absolute drive path', /(?:file:\/\/\/)?\b[A-Z]:[\\/]+[^ \t\r\n"'`<>,;|]+/gi, '[REDACTED_PATH]'],
+];
 
 export function redact(text) {
-  return text
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_TOKEN]')
-    .replace(/\b(?:github_pat_|gh[pousr]_|sk-(?:proj-|svcacct-)?|xox[baprs]-|AKIA|ASIA|AIza)[A-Za-z0-9_-]{12,}\b/g,
-      '[REDACTED_TOKEN]')
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED_TOKEN]')
-    .replace(/\b(bearer\s+)[A-Za-z0-9+/._~=-]{12,}/gi, '$1[REDACTED_TOKEN]')
-    .replace(/\b(basic\s+)[A-Za-z0-9+/]{12,}={1,2}/gi, '$1[REDACTED_TOKEN]')
-    .replace(/(\b(?:[\w-]*(?:api[_-]?key|secret|password|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token)|token|authorization)\b["']?\s*[:=]\s*["']?)([A-Za-z0-9+/._~%=-]{8,})/gi,
-      '$1[REDACTED_TOKEN]')
-    .replace(/(\b(?:https?|ssh):\/\/)[^/\s:@]+:[^/\s@]+@/gi, '$1[REDACTED_TOKEN]@')
-    .replace(/(?<![\w@])[\w.!#$%&'*+=?^{|}~-]+(?:@|%40)(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, '[REDACTED_EMAIL]')
-    .replace(/(?:file:\/\/\/(?:[A-Z]:[\\/]+)?|[A-Z]:[\\/]+|(?<![\w:/])[\\/])(?:Users|home|mnt[\\/]+[a-z][\\/]+Users)[\\/]+[^\\/\s"'`<>,;]+/gi,
-      '[REDACTED_HOME]')
-    .replace(/(?:file:\/\/\/)?\b[A-Z]:[\\/]+[^ \t\r\n"'`<>,;|]+/gi, '[REDACTED_PATH]');
+  for (const [, pattern, replacement] of redactions) text = text.replace(pattern, replacement);
+  return text;
+}
+
+function hasHighEntropyToken(text) {
+  // In URL paths, slashes delimit segments. In a standalone token, they can be Base64 characters.
+  const candidates = text.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s?#"'<>]+/gi, (url) => url.replaceAll('/', ' '));
+  for (const [token] of candidates.matchAll(/[A-Za-z0-9+/_-]{32,}/g)) {
+    const counts = new Map();
+    for (const char of token) counts.set(char, (counts.get(char) ?? 0) + 1);
+    let entropy = 0;
+    for (const count of counts.values()) {
+      const frequency = count / token.length;
+      entropy -= frequency * Math.log2(frequency);
+    }
+    // Hexadecimal Git object IDs have at most 4 bits of entropy per character.
+    if (entropy >= 4.5) return true;
+  }
+  return false;
+}
+
+function auditPack(members, reviewedImage) {
+  const findings = [];
+  for (const [name, text] of Object.entries(members)) {
+    const patterns = new Set();
+    const scan = (value, checkEntropy = true) => {
+      for (const [label, pattern, replacement] of redactions) {
+        if (value.replace(pattern, replacement) !== value) patterns.add(label);
+      }
+      if (checkEntropy && hasHighEntropyToken(value)) patterns.add('high-entropy token');
+    };
+    scan(name);
+    const displayName = patterns.size ? '[REDACTED_MEMBER_NAME]' : JSON.stringify(name);
+    if (name.endsWith('.json') || name.endsWith('.jsonl')) {
+      // Scan decoded strings and credential fields whose key and value were serialized separately.
+      const visit = (value, key) => {
+        if (typeof value === 'string' || typeof value === 'number') {
+          if (structuredCredentialKey.test(key)) scan(JSON.stringify(key) + ': ' + JSON.stringify(value), false);
+          const reviewedPng = key === 'image_url' && value === reviewedImage;
+          scan(String(value), !reviewedPng);
+        } else if (value && typeof value === 'object') {
+          for (const [childKey, item] of Object.entries(value)) {
+            scan(childKey);
+            visit(item, childKey);
+          }
+        }
+      };
+      const rows = name.endsWith('.jsonl') ? text.split('\n').filter((row) => row.trim()) : [text];
+      for (const row of rows) {
+        let value;
+        try {
+          value = JSON.parse(row);
+        } catch {
+          throw new Error('ZIP audit could not parse JSON in ' + displayName);
+        }
+        visit(value);
+      }
+    } else if (name.endsWith('.csv')) {
+      for (const [, quoted, plain] of text.matchAll(/(?:^|[,\r\n])(?:"((?:[^"]|"")*)"|([^",\r\n]*))(?=,|\r?\n|$)/g)) {
+        scan(quoted?.replaceAll('""', '"') ?? plain);
+      }
+    } else {
+      scan(text);
+    }
+    for (const label of patterns) findings.push(displayName + ' (' + label + ')');
+  }
+  if (findings.length) throw new Error('ZIP secret audit failed:\n' + findings.join('\n'));
 }
 
 function json(value) {
@@ -205,32 +294,42 @@ function collectEvidence(add, omitted, gate) {
   return receipts.size;
 }
 
-function writePack(output, members) {
+export function writePack(output, members, reviewedImage) {
   mkdirSync(output, { recursive: true });
   const python = `
-import json, os, sys, tempfile, zipfile
-from pathlib import Path
+import json, sys, zipfile
 members = json.load(sys.stdin)
-output = Path(sys.argv[1])
-with tempfile.TemporaryDirectory(dir=output) as scratch:
-    archive = Path(scratch) / "FormProof-final-evidence-pack.zip"
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for name, data in members.items():
-            z.writestr(name, data.encode("utf-8"))
-    with zipfile.ZipFile(archive) as z:
-        if z.testzip() is not None or set(z.namelist()) != set(members):
-            raise SystemExit("ZIP validation failed")
-    size = archive.stat().st_size
-    if size >= int(sys.argv[2]):
-        raise SystemExit(f"ZIP exceeds budget: {size} bytes")
-    readme = Path(scratch) / "PACK-README.txt"
-    readme.write_bytes(members[readme.name].encode("utf-8"))
-    os.replace(archive, output / archive.name)
-    os.replace(readme, output / readme.name)
-    print(f"ZIP test passed: {size} bytes, {len(members)} files")
+archive = sys.argv[1]
+with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for name, data in members.items():
+        z.writestr(name, data.encode("utf-8"))
+with zipfile.ZipFile(archive) as z:
+    if sorted(z.namelist()) != sorted(members):
+        raise SystemExit("ZIP validation failed")
+    # Reading each member to EOF validates its CRC.
+    json.dump({name: z.read(name).decode("utf-8") for name in z.namelist()},
+              sys.stdout, ensure_ascii=False, separators=(",", ":"))
 `;
-  execFileSync(process.env.PYTHON ?? 'python', ['-X', 'utf8', '-c', python, output, String(zipLimit)],
-    { input: JSON.stringify(Object.fromEntries(members)), stdio: ['pipe', 'inherit', 'inherit'] });
+  const scratch = mkdtempSync(join(output, '.pack-'));
+  const archive = 'FormProof-final-evidence-pack.zip';
+  const readme = 'PACK-README.txt';
+  try {
+    const input = JSON.stringify(Object.fromEntries(members));
+    const result = spawnSync(process.env.PYTHON ?? 'python', ['-X', 'utf8', '-c', python, join(scratch, archive)], {
+      input, encoding: 'utf8', maxBuffer: Math.max(1024 * 1024, Buffer.byteLength(input) * 2),
+    });
+    if (result.status !== 0) throw new Error('ZIP write or read-back failed');
+    const size = statSync(join(scratch, archive)).size;
+    if (size >= zipLimit) throw new Error('ZIP exceeds budget: ' + size + ' bytes');
+    const written = JSON.parse(result.stdout);
+    auditPack(written, reviewedImage);
+    writeFileSync(join(scratch, readme), written[readme]);
+    renameSync(join(scratch, archive), join(output, archive));
+    renameSync(join(scratch, readme), join(output, readme));
+    console.log('ZIP test passed: ' + size + ' bytes, ' + members.size + ' files');
+  } finally {
+    rmSync(scratch, { recursive: true });
+  }
 }
 
 function main() {
@@ -312,7 +411,7 @@ function main() {
   ].join('\n');
   add('PACK-README.txt', readme);
   if (!members.has('PACK-README.txt') || !members.has('sessions.csv')) throw new Error('Required archive member exceeds size limit');
-  writePack(resolve(values.output), members);
+  writePack(resolve(values.output), members, reviewedImage);
   console.log(`sessions.csv: ${sessions.length} rows from ${sum('segment_count')} rollout files`);
 }
 

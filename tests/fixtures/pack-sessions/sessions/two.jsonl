@@ -1,0 +1,2 @@
+{"type":"session_meta","timestamp":"2026-12-06T02:00:00Z","payload":{"id":"019ef47f-704c-7100-8888-222222222222","timestamp":"2026-12-06T02:00:00Z","thread_source":"cli","originator":"Authorization: Demo fixture-origin"}}
+{"type":"response_item","timestamp":"2026-12-06T02:01:00Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Check the second fixture session."}]}}

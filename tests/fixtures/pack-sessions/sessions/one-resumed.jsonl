@@ -1,0 +1,2 @@
+{"type":"session_meta","timestamp":"2026-12-06T01:05:00Z","payload":{"id":"019ef47f-704c-7100-8888-111111111111","timestamp":"2026-12-06T01:05:00Z","thread_source":"user"}}
+{"type":"response_item","timestamp":"2026-12-06T01:06:00Z","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Basic dTpw"}]}}
