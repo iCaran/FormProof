@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { zstdCompressSync } from 'node:zlib';
-import { readRollouts, redact, summarize } from '../../scripts/pack-sessions.mjs';
+import * as pack from '../../scripts/pack-sessions.mjs';
+
+const { readRollouts, redact, summarize } = pack;
 
 test('combines continuation files while preserving prompt text and cumulative snapshots', () => {
   const directory = mkdtempSync(join(tmpdir(), 'formproof-pack-'));
@@ -63,6 +65,8 @@ test('redacts authorization header values and standalone bearer tokens', () => {
   const headers = [
     ['AUTHORIZATION:\tBearer ', 'ABC.def_123-~+/==', '\r\nX-Trace: keep'],
     ['"authorization": "Bearer ', 'short', '", "status": 200'],
+    ['"authorization":\n "', 'opaque_credential_123456', '", "status": 200'],
+    ["'proxy-authorization'\r\n=\r\n\t'Basic ", 'opaque_demo', "'"],
     ["'Authorization' = '", 'opaque_demo', "'"],
     ['Authorization: ', 'Digest username="sample-user", response="sample-response"', '\nAccept: text/plain'],
     ['Proxy-Authorization: ', 'Demo fixture-credential', ''],
@@ -84,10 +88,54 @@ test('redacts URL user and password while preserving scheme, host and path', () 
     ['postgresql', 'demo%40user:p%40ss%2Fword'],
     ['git+ssh', 'sample:secret'],
     ['ftp', ':secret'],
+    ['https', "demo:pa'ssword"],
+    ['https', "de'mo!$&()+,;=:pa:ss%20word"],
+    ['https', "de'mo"],
   ]) {
     const suffix = '@localhost:8080/path?q=keep#section';
     assert.equal(redact(scheme + '://' + userInfo + suffix), scheme + '://' + marker + suffix);
   }
   const plainUrl = new URL('https://localhost:8080/path/sample:secret@example');
   assert.equal(redact(plainUrl.href), plainUrl.href);
+});
+
+test('rejects unaudited secrets in ZIP members without publishing or printing them', () => {
+  const output = mkdtempSync(join(tmpdir(), 'formproof-pack-audit-'));
+  const credential = 'fixture_opaque_auth';
+  const userInfo = "de'mo:pa'ssword";
+  const token = ['d2XK7aQf', 'M9Up3NcW', '5VgT8eBp', 'Y4j6ZsHr'].join('/');
+  try {
+    assert.throws(() => pack.writePack(output, new Map([
+      ['PACK-README.txt', 'Evidence'],
+      ['first.json', JSON.stringify({ authorization: credential }, null, 2)],
+      ['sessions.csv', 'text\r\nhttps://' + userInfo + '@localhost\r\n'],
+      ['last.jsonl', JSON.stringify({ text: `opaque ${token}` }) + '\n'],
+    ])), (error) => {
+      assert.match(error.message, /first\.json.*authorization/i);
+      assert.match(error.message, /sessions\.csv.*URL user-info/i);
+      assert.match(error.message, /last\.jsonl.*high-entropy token/i);
+      assert.ok(!error.message.includes(credential));
+      assert.ok(!error.message.includes(userInfo));
+      assert.ok(!error.message.includes(token));
+      return true;
+    });
+    assert.deepEqual(readdirSync(output), []);
+  } finally {
+    rmSync(output, { recursive: true });
+  }
+});
+
+test('publishes the audited ZIP when members contain only redaction markers and metadata', () => {
+  const output = mkdtempSync(join(tmpdir(), 'formproof-pack-audit-'));
+  try {
+    const header = redact('Authorization: Bearer fixture');
+    pack.writePack(output, new Map([
+      ['PACK-README.txt', 'https://github.com/iCaran/FormProof/blob/48207b95991693f39df643bdbc1f6b2fadf210c3/evidence/receipts/A1.json'],
+      ['session.json', JSON.stringify({ text: header })],
+      ['sessions.csv', `text\r\n"${header}"\r\n`],
+    ]));
+    assert.deepEqual(readdirSync(output).sort(), ['FormProof-final-evidence-pack.zip', 'PACK-README.txt']);
+  } finally {
+    rmSync(output, { recursive: true });
+  }
 });
