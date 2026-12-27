@@ -18,9 +18,13 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const unique = (items) => [...new Set(items.filter((item) => item != null))];
 const git = (...args) => execFileSync('git', args, { cwd: root, maxBuffer: 32 * 1024 * 1024 });
 const redactedToken = '[REDACTED_TOKEN]';
+const authorizationKey = String.raw`(?:proxy-)?authorization`;
+const credentialKey = String.raw`(?:[\w-]*(?:api[_-]?key|secret|password|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token)|token)`;
+const structuredCredentialKey = new RegExp(String.raw`\b(?:${authorizationKey}|${credentialKey})$`, 'i');
+const credentialField = new RegExp(String.raw`(\b${credentialKey}\b["']?\s*[:=]\s*["']?)([A-Za-z0-9+/._~%=-]{8,})`, 'gi');
 const authorizationHeader = new RegExp(
-  String.raw`(["'])((?:proxy-)?authorization\s*:\s*)((?:\\[^\r\n]|(?!\1)[^\\\r\n])*)\1` +
-  String.raw`|(\b(?:proxy-)?authorization\b["']?\s*[:=]\s*)` +
+  String.raw`(["'])(${authorizationKey}\s*:\s*)((?:\\[^\r\n]|(?!\1)[^\\\r\n])*)\1` +
+  String.raw`|(\b${authorizationKey}\b["']?\s*[:=]\s*)` +
   String.raw`(?:"((?:\\[^\r\n]|[^"\\\r\n])*)"|'((?:\\[^\r\n]|[^'\\\r\n])*)'|(\S[^\r\n]*))`,
   'gi',
 );
@@ -43,8 +47,7 @@ const redactions = [
     credential.endsWith('=') || Buffer.from(credential, 'base64').includes(0x3a) ? scheme + redactedToken : match],
   ['provider token', /\b(?:github_pat_|gh[pousr]_|sk-(?:proj-|svcacct-)?|xox[baprs]-|AKIA|ASIA|AIza)[A-Za-z0-9_-]{12,}\b/g, redactedToken],
   ['JWT', /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, redactedToken],
-  ['credential field', /(\b(?:[\w-]*(?:api[_-]?key|secret|password|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?token)|token)\b["']?\s*[:=]\s*["']?)([A-Za-z0-9+/._~%=-]{8,})/gi,
-    '$1[REDACTED_TOKEN]'],
+  ['credential field', credentialField, '$1[REDACTED_TOKEN]'],
   ['email address', /(?<![\w@])[\w.!#$%&'*+=?^{|}~-]+(?:@|%40)(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi, '[REDACTED_EMAIL]'],
   ['home directory', /(?:file:\/\/\/(?:[A-Z]:[\\/]+)?|[A-Z]:[\\/]+|(?<![\w:/])[\\/])(?:Users|home|mnt[\\/]+[a-z][\\/]+Users)[\\/]+[^\\/\s"'`<>,;]+/gi,
     '[REDACTED_HOME]'],
@@ -89,8 +92,7 @@ function auditPack(members, reviewedImage) {
       // Scan decoded strings and credential fields whose key and value were serialized separately.
       const visit = (value, key) => {
         if (typeof value === 'string' || typeof value === 'number') {
-          const serialized = JSON.stringify(value);
-          if (key !== undefined) scan(JSON.stringify(key) + ': ' + serialized, false);
+          if (structuredCredentialKey.test(key)) scan(JSON.stringify(key) + ': ' + JSON.stringify(value), false);
           const reviewedPng = key === 'image_url' && value === reviewedImage;
           scan(String(value), !reviewedPng);
         } else if (value && typeof value === 'object') {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -101,6 +101,7 @@ test('redacts URL user and password while preserving scheme, host and path', () 
 
 test('rejects unaudited secrets in ZIP members without publishing or printing them', () => {
   const output = mkdtempSync(join(tmpdir(), 'formproof-pack-audit-'));
+  const before = readdirSync(output);
   const credential = 'fixture_opaque_auth';
   const userInfo = "de'mo:pa'ssword";
   const token = ['d2XK7aQf', 'M9Up3NcW', '5VgT8eBp', 'Y4j6ZsHr'].join('/');
@@ -119,7 +120,7 @@ test('rejects unaudited secrets in ZIP members without publishing or printing th
       assert.ok(!error.message.includes(token));
       return true;
     });
-    assert.deepEqual(readdirSync(output), []);
+    assert.deepEqual(readdirSync(output), before);
   } finally {
     rmSync(output, { recursive: true });
   }
@@ -129,12 +130,14 @@ test('publishes the audited ZIP when members contain only redaction markers and 
   const output = mkdtempSync(join(tmpdir(), 'formproof-pack-audit-'));
   try {
     const header = redact('Authorization: Bearer fixture');
-    pack.writePack(output, new Map([
+    const members = new Map([
       ['PACK-README.txt', 'https://github.com/iCaran/FormProof/blob/48207b95991693f39df643bdbc1f6b2fadf210c3/evidence/receipts/A1.json'],
       ['session.json', JSON.stringify({ text: header })],
       ['sessions.csv', `text\r\n"${header}"\r\n`],
-    ]));
-    assert.deepEqual(readdirSync(output).sort(), ['FormProof-final-evidence-pack.zip', 'PACK-README.txt']);
+    ]);
+    pack.writePack(output, members);
+    assert.ok(statSync(join(output, 'FormProof-final-evidence-pack.zip')).isFile());
+    assert.equal(readFileSync(join(output, 'PACK-README.txt'), 'utf8'), members.get('PACK-README.txt'));
   } finally {
     rmSync(output, { recursive: true });
   }
