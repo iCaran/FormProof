@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 import { filesUnder } from './files.mjs';
+import { report } from '../bench/report.mjs';
 
 const source = 'apps/web/src';
 const destination = process.argv[2] ?? 'apps/web/dist';
@@ -21,4 +22,5 @@ if (/^[0-9a-f]{40}$/.test(revision ?? '')) {
   const html = readFileSync(entry, 'utf8');
   writeFileSync(entry, html.replace('</head>', `  <meta name="formproof-revision" content="${revision}">\n</head>`));
 }
-console.log(`Web build: ${files.length + 2} asset(s)`);
+writeFileSync(join(destination, 'study.html'), report());
+console.log(`Web build: ${files.length + 3} asset(s)`);
