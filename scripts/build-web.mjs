@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
 import { filesUnder } from './files.mjs';
 import { report } from '../bench/report.mjs';
 
@@ -14,6 +14,9 @@ for (const path of files) {
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(path, target);
 }
+const stylesheet = join(destination, 'style.css');
+const css = await transform(readFileSync(stylesheet, 'utf8'), { loader: 'css', minify: true, target: 'es2022' });
+writeFileSync(stylesheet, css.code);
 await build({ entryPoints: [`${source}/main.ts`, `${source}/analysis.worker.ts`], outdir: destination,
   bundle: true, format: 'esm', minify: true, target: 'es2022' });
 const revision = process.env.GITHUB_SHA;

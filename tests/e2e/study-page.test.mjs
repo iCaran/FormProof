@@ -40,6 +40,7 @@ test('Study links work offline and show the draft counts on desktop and mobile',
   const dist = mkdtempSync(join(tmpdir(), 'fp-page-'));
   t.after(() => rmSync(dist, { recursive: true, force: true }));
   execFileSync(process.execPath, ['scripts/build-web.mjs', dist]);
+  assert.ok(readFileSync(join(dist, 'style.css')).length < readFileSync('apps/web/src/style.css').length);
   const browser = await chromium.launch({ channel: process.env.FORMPROOF_BROWSER_CHANNEL ?? 'chrome' });
   t.after(() => browser.close());
   const page = await browser.newPage();
