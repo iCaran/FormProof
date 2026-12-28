@@ -1,0 +1,4 @@
+# Raw responses retain all CSV bytes. Recreate these local views with the runner.
+*.csv
+prompt.txt
+*.part
