@@ -7,11 +7,13 @@ import test from 'node:test';
 import { inputs, promptFor, read, save } from '../../bench/collect.mjs';
 import { run, unusedChoices } from '../../bench/run.mjs';
 import { importWorkbook } from '../../apps/web/src/xlsx.ts';
+import { verdicts } from '../acceptance-draft/fixtures.mjs';
 
 test('only the public policy and CSV contract reach each generation session', () => {
   const policies = inputs();
   const hidden = policies.flatMap(p => p.rules);
-  assert.equal(hidden.length, 57);
+  const numbered = policies.flatMap(p => read('bench/policies/' + p.id + '/policy.md').match(/^\d+\. /gmu));
+  assert.equal(hidden.length, numbered.length);
   for (const { id, prompt, rules } of policies) {
     const policy = read('bench/policies/' + id + '/policy.md');
     assert.equal(prompt, policy + '\n' + read('bench/output-contract.md'));
@@ -22,9 +24,9 @@ test('only the public policy and CSV contract reach each generation session', ()
 });
 
 test('leading whitespace can detach a choice from its question', () => {
-  const notes = unusedChoices({ survey: [['type'], ['select_one mode']],
-    choices: [['list_name', 'name'], ['mode', 'home'], [' mode', 'other']] });
-  assert.equal(notes.length, 1);
+  const choices = [['list_name', 'name'], ['mode', 'home'], [' mode', 'other']];
+  const notes = unusedChoices({ survey: [['type'], ['select_one mode']], choices });
+  assert.equal(notes.length, choices.slice(1).filter(([name]) => name !== name.trim()).length);
   assert.match(notes[0], /choices!A3.*other.*" mode"/u);
 });
 
@@ -34,11 +36,13 @@ test('three offline controls convert literally, score in order and resume withou
   const cli = join(base, 'cli.mjs');
   execFileSync(process.execPath, ['scripts/build-cli.mjs', cli]);
   const rule = 'when age >= 18 then followup must be visible';
-  const controls = ['>= 18', '> 18', '< 20'].map((condition, index) =>
+  const label = '=1+2, <&> ' + t.name;
+  const conditions = [['>= 18', age => age >= 18], ['> 18', age => age > 18], ['< 20', age => age < 20]];
+  const controls = conditions.map(([condition], index) =>
     ({ prompt: condition, id: 'control' + index, rules: [rule, 'when age < 17 then followup must be hidden'] }));
   const generate = ({ prompt }, dir) => {
     const raw = JSON.stringify({
-      'survey.csv': 'type,name,label,relevant,required,constraint\ninteger,age,"=1+2, <&>",,yes,. >= 17 and . <= 19\n' +
+      'survey.csv': 'type,name,label,relevant,required,constraint\ninteger,age,"' + label + '",,yes,. >= 17 and . <= 19\n' +
         'select_one yn,followup,Follow up,${age} ' + prompt + ',,',
       'choices.csv': 'list_name,name,label\nyn,yes,Yes\nyn,no,No',
       'settings.csv': 'form_title,form_id\nControl,test',
@@ -47,12 +51,15 @@ test('three offline controls convert literally, score in order and resume withou
     return { raw, ms: 0 };
   };
   const rows = await run(base, controls, generate, 3, cli);
-  assert.deepEqual(rows.map(r => r.verdicts), [
-    ['Verified', 'Inconclusive'], ['Counterexample', 'Inconclusive'], ['Verified', 'Inconclusive'],
-  ]);
+  const ages = [17, 18, 19];
+  const oracle = (matches, holds) => !ages.some(matches) ? verdicts.inconclusive :
+    ages.filter(matches).every(holds) ? verdicts.verified : verdicts.counterexample;
+  assert.deepEqual(rows.map(r => r.verdicts), conditions.map(([, visible]) => [
+    oracle(age => age >= 18, visible), oracle(age => age < 17, age => !visible(age)),
+  ]));
   const dir = join(base, 'luna-high', 'control0');
   const workbook = new File([readFileSync(join(dir, 'form.xlsx'))], 'form.xlsx');
-  assert.equal((await importWorkbook(workbook)).survey[1][2], '=1+2, <&>');
+  assert.equal((await importWorkbook(workbook)).survey[1][2], label);
   assert.deepEqual(await run(base, controls, assert.fail, 3, cli), rows);
   await run(base, controls, assert.fail, 1, cli);
   assert.deepEqual(JSON.parse(read(join(base, 'results.json'))), rows);

@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
-import { hash, inputs, read } from '../../bench/collect.mjs';
+import { hash, inputs, read, sheets } from '../../bench/collect.mjs';
+import { configs } from '../../bench/run.mjs';
 import { report } from '../../bench/report.mjs';
 
 const rows = JSON.parse(read('bench/results/results.json'));
 test('the study reconciles every rule with its frozen draft and saved CLI evidence', () => {
   const policies = inputs();
-  assert.equal(rows.length, 30);
+  assert.deepEqual(rows.map(r => [r.config, r.id]), configs.flatMap(([key]) => policies.map(p => [key, p.id])));
   assert.throws(() => report([...rows, rows[0]]), /Invalid study cell/u);
   assert.throws(() => report([{ ...rows[0], verdicts: [] }]), /Invalid study cell/u);
   const hostile = report([{ ...rows[0], notes: ['<img src=x>'] }]);
@@ -22,7 +23,7 @@ test('the study reconciles every rule with its frozen draft and saved CLI eviden
     assert.equal(hash(readFileSync(join(dir, 'form.xlsx'))), row.sha);
     const { raw, ...usage } = JSON.parse(read(join(dir, 'response.json')));
     assert.deepEqual(usage, Object.fromEntries(Object.keys(usage).map(k => [k, row[k]])));
-    assert.equal(Object.keys(JSON.parse(raw)).length, 3);
+    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), [...sheets].sort());
     const { rules } = policies.find(p => p.id === row.id);
     for (const [i, rule] of rules.entries()) {
       const proof = JSON.parse(read(join(dir, 'proof-' + (i + 1) + '.json')));
