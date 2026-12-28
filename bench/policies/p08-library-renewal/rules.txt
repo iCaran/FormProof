@@ -1,0 +1,5 @@
+when overdue_books = 0 and fines_due <= 500 then renewal_request must be visible
+when membership = premium and overdue_books = 1 and fines_due <= 500 then renewal_request must be visible
+when membership = basic and overdue_books >= 1 then renewal_request must be hidden
+when overdue_books >= 2 then renewal_request must be hidden
+when fines_due > 500 then renewal_request must be hidden

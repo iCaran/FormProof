@@ -1,0 +1,6 @@
+when sport_level != school and sport_level != district and age <= 25 then coach_letter must be visible
+when sport_level != state and sport_level != national then athlete_section must be hidden
+when age > 25 then athlete_section must be hidden
+when sport_level = national and age <= 25 and training_hours > 20 then travel_grant must be visible
+when training_hours <= 20 then travel_grant must be hidden
+when sport_level = state then travel_grant must be hidden

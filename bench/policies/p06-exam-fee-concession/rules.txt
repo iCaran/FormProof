@@ -1,0 +1,6 @@
+when candidate_type = regular and family_income <= 300000 then concession_reason must be visible
+when candidate_type != regular then concession_section must be hidden
+when family_income > 300000 then concession_section must be hidden
+when candidate_type = repeat and attempts >= 3 then late_undertaking must be visible
+when attempts <= 2 then late_undertaking must be hidden
+when candidate_type != repeat then late_undertaking must be hidden

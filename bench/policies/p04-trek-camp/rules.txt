@@ -1,0 +1,6 @@
+when age > 55 then doctor_clearance must be visible
+when trek = hard then doctor_clearance must be visible
+when age <= 55 and trek != hard then medical_section must be hidden
+when trek = hard and treks_done < 2 then guide_request must be visible
+when treks_done >= 2 then guide_request must be hidden
+when trek != hard then guide_request must be hidden
