@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { root } from '../scripts/files.mjs';
 import { usage } from './usage.mjs';
+import { parseCsvResponse } from './csv.mjs';
 
 export const freeze = '08490a7cfcb8d35e56903746b32894d1e3cb03a1';
 export const hash = (data) => createHash('sha256').update(data).digest('hex');
@@ -47,7 +48,9 @@ export const sheets = ['survey.csv', 'choices.csv', 'settings.csv'];
 const schema = { type: 'object', additionalProperties: false, required: sheets,
   properties: Object.fromEntries(sheets.map(name => [name, { type: 'string' }])) };
 
-export async function collect({ model, effort, prompt }, dir) {
+export async function collect({ model, effort, prompt }, dir, { spawnProcess = spawnSync, readUsage = usage } = {}) {
+  if (existsSync(join(dir, 'failure.json'))) throw Error('Collection already failed');
+  if (existsSync(join(dir, 'response.json'))) throw Error('Draft already collected');
   const cwd = mkdtempSync(join(tmpdir(), 'fp-draft-'));
   const rel = relative(realpathSync(root), realpathSync(cwd));
   if (!isAbsolute(rel) && !/^\.\.([\\/]|$)/u.test(rel)) throw Error('Generator must run outside checkout');
@@ -57,10 +60,10 @@ export async function collect({ model, effort, prompt }, dir) {
     '--no-subagents', '--web-search', 'disabled', '--sandbox', 'read-only', '--model', model, '--effort', effort,
     ...['shell_tool', 'unified_exec', 'plugins', 'apps', 'hooks', 'browser_use', 'computer_use']
       .flatMap(feature => ['--disable', feature]), '--output-schema', schemaPath, '--json', '-'];
-  const before = await usage(cwd);
+  const before = await readUsage(cwd);
   const started = new Date().toISOString();
   const t = performance.now();
-  const run = spawnSync('codex', args, { cwd, input: prompt, encoding: 'utf8', windowsHide: true, timeout: 240000 });
+  const run = spawnProcess('codex', args, { cwd, input: prompt, encoding: 'utf8', windowsHide: true, timeout: 240000 });
   const ms = Math.round(performance.now() - t);
   unlinkSync(schemaPath);
   rmdirSync(cwd);
@@ -70,11 +73,21 @@ export async function collect({ model, effort, prompt }, dir) {
   const items = events.filter(e => e.type === 'item.completed').map(e => e.item);
   if (items.some(i => !['agent_message', 'reasoning'].includes(i.type))) throw Error('Unexpected generator tool use');
   const raw = items.findLast(i => i.type === 'agent_message')?.text;
-  if (!raw || raw.length > 100000) throw Error('Missing or excessive output');
+  if (typeof raw !== 'string') throw Error('Missing output');
   const { input_tokens, cached_input_tokens, output_tokens } = events.find(e => e.type === 'turn.completed').usage;
   const record = { started, ms, before, input_tokens, cached_input_tokens, output_tokens, raw };
+  try {
+    parseCsvResponse(raw);
+  } catch (error) {
+    const failure = { ...record, failure: 'Malformed CSV' };
+    const path = join(dir, 'failure.json');
+    save(path, failure);
+    failure.after = await readUsage(tmpdir());
+    save(path, failure);
+    throw error;
+  }
   save(join(dir, 'response.json'), record);
-  record.after = await usage(tmpdir());
+  record.after = await readUsage(tmpdir());
   save(join(dir, 'response.json'), record);
   return record;
 }

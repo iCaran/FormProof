@@ -1,0 +1,8 @@
+{
+  "executable": "codex",
+  "accountCommand": "app-server",
+  "sandbox": "read-only",
+  "webSearch": "disabled",
+  "sheets": ["survey.csv", "choices.csv", "settings.csv"],
+  "rpcMethods": ["initialize", "initialized", "account/rateLimits/read"]
+}

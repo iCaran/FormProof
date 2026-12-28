@@ -6,7 +6,7 @@ import { configs } from './run.mjs';
 const names = ['Luna High', 'Sol Medium', 'Sol High'];
 const kinds = ['Verified', 'Counterexample', 'Inconclusive', 'Unsupported'];
 const count = (row, kind) => row.verdicts.filter(v => v === kind).length;
-const passes = row => row.verdicts.every(v => v === 'Verified');
+const passes = row => !row.failure && row.verdicts.length > 0 && row.verdicts.every(v => v === 'Verified');
 const escape = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 export function report(rows = JSON.parse(read(join(root, 'bench/results/results.json')))) {
@@ -17,7 +17,8 @@ export function report(rows = JSON.parse(read(join(root, 'bench/results/results.
     const key = row.config + '/' + row.id;
     if (!p || cells.has(key) || row.freeze !== freeze || row.promptHash !== hash(p.prompt) ||
         !configs.some(([c, m, e]) => row.config === c && row.model === m && row.effort === e) ||
-        row.verdicts.length !== p.rules.length || row.verdicts.some(v => !kinds.includes(v)) ||
+        (row.failure ? row.failure !== 'Malformed CSV' || row.verdicts.length !== 0 :
+          row.verdicts.length !== p.rules.length) || row.verdicts.some(v => !kinds.includes(v)) ||
         !Number.isSafeInteger(row.ms) || row.ms < 0) throw Error('Invalid study cell');
     cells.set(key, row);
   }
@@ -27,12 +28,13 @@ export function report(rows = JSON.parse(read(join(root, 'bench/results/results.
     const n = group.length, ok = group.filter(passes).length;
     const violations = group.filter(row => count(row, 'Counterexample')).length;
     const unsupported = group.filter(row => count(row, 'Unsupported')).length;
+    const failed = group.filter(row => row.failure).length;
     const seconds = group.reduce((sum, r) => sum + r.ms, 0) / 1000;
     return `<section class="panel"><h2>${names[i]}</h2><b>${ok} / ${n}</b> passed every rule
       <svg aria-hidden="true" viewBox="0 0 100 3"><rect width="100" height="3" fill="#dae2ef"/>
       <rect width="${100 * ok / (n || 1)}" height="3" fill="#214fc2"/></svg>
       <p>${violations} with counterexamples${n ? ' (' + Math.round(violations * 100 / n) + '%)' : ''}</p>
-      <p>${unsupported} with unsupported rules</p><small>${seconds.toFixed(1)} s total generation time</small></section>`;
+      <p>${unsupported} with unsupported rules</p>${failed ? '<p>' + failed + ' failed CSV validation</p>' : ''}<small>${seconds.toFixed(1)} s total generation time</small></section>`;
   }).join('');
   const findings = rows.flatMap(row => {
     const name = names[configs.findIndex(([key]) => key === row.config)];
@@ -44,6 +46,7 @@ export function report(rows = JSON.parse(read(join(root, 'bench/results/results.
     const columns = configs.map(([key]) => {
       const row = cells.get(key + '/' + p.id);
       if (!row) return '<td>Pending</td>';
+      if (row.failure) return '<td>Failed CSV validation</td>';
       const status = kinds.slice(1).find(k => count(row, k)) ?? 'Verified';
       return `<td><span class="${status}">${count(row, 'Verified')} / ${p.rules.length}</span>${passes(row) ? '' : '<small>' + status + '</small>'}</td>`;
     });
