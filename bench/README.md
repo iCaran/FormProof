@@ -2,7 +2,7 @@
 
 ## First-draft XLSForm pilot
 
-Read the [results and caveats](../evidence/study.md). This is the 10-policy, 3-setting design in [Z1](../docs/plan/Z1.md). Each policy has one draft per setting. There are no revision arms.
+Read the [results and caveats](../evidence/ai-forms-study.md). This is the 10-policy, 3-setting design in [Z1](../docs/plan/Z1.md). Each policy has one draft per setting. There are no revision arms.
 
 Use Node 24, npm 11 and Python 3.14.6. Run `npm ci`, `npm run build:cli`, then `node bench/run.mjs --offline` with the original CLI build. This materializes the CSVs from the saved responses, reconstructs each XLSX and checks the cached reports against rule text and workbook digest. Missing proofs are scored locally. A missing draft stops offline mode. To inspect the page run `npm run build:web` and open `apps/web/dist/study.html`.
 
