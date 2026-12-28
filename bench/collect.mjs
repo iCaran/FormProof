@@ -47,7 +47,7 @@ export const sheets = ['survey.csv', 'choices.csv', 'settings.csv'];
 const schema = { type: 'object', additionalProperties: false, required: sheets,
   properties: Object.fromEntries(sheets.map(name => [name, { type: 'string' }])) };
 
-export async function collect({ model, effort, prompt }, dir) {
+export async function collect({ model, effort, prompt }, dir, { spawnProcess = spawnSync, readUsage = usage } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'fp-draft-'));
   const rel = relative(realpathSync(root), realpathSync(cwd));
   if (!isAbsolute(rel) && !/^\.\.([\\/]|$)/u.test(rel)) throw Error('Generator must run outside checkout');
@@ -57,10 +57,10 @@ export async function collect({ model, effort, prompt }, dir) {
     '--no-subagents', '--web-search', 'disabled', '--sandbox', 'read-only', '--model', model, '--effort', effort,
     ...['shell_tool', 'unified_exec', 'plugins', 'apps', 'hooks', 'browser_use', 'computer_use']
       .flatMap(feature => ['--disable', feature]), '--output-schema', schemaPath, '--json', '-'];
-  const before = await usage(cwd);
+  const before = await readUsage(cwd);
   const started = new Date().toISOString();
   const t = performance.now();
-  const run = spawnSync('codex', args, { cwd, input: prompt, encoding: 'utf8', windowsHide: true, timeout: 240000 });
+  const run = spawnProcess('codex', args, { cwd, input: prompt, encoding: 'utf8', windowsHide: true, timeout: 240000 });
   const ms = Math.round(performance.now() - t);
   unlinkSync(schemaPath);
   rmdirSync(cwd);
@@ -74,7 +74,7 @@ export async function collect({ model, effort, prompt }, dir) {
   const { input_tokens, cached_input_tokens, output_tokens } = events.find(e => e.type === 'turn.completed').usage;
   const record = { started, ms, before, input_tokens, cached_input_tokens, output_tokens, raw };
   save(join(dir, 'response.json'), record);
-  record.after = await usage(tmpdir());
+  record.after = await readUsage(tmpdir());
   save(join(dir, 'response.json'), record);
   return record;
 }
