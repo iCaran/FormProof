@@ -76,7 +76,14 @@ Totals were 11 Verified, 7 Counterexample, 4 Inconclusive and 4 Unsupported. No 
 
 ## Separate open issues
 
-1. **Unrelated rows and populated metadata can block a proof.** Add an independent `note` or `start` row or populate `constraint_message` or `appearance` on a simple supported form. The current model flags these even away from the rule. Empty metadata cells are ignored. Investigate whether each can affect legality or visibility before allowing projection under [S10–S11](../plan/SEMANTICS.md).
-2. **Required values in unconditional groups can fail the presence check.** Put a required input inside a group with blank relevance and read it from a later question outside the group. The model requires lexical enclosure and reports a possibly inactive source. Check the complete ancestor chain under [X2](../plan/SEMANTICS.md) and keep the exclusion for a genuinely conditional source.
+Codex reproduced both issues in separate synthetic controls using the same CLI. The baseline had required integer `age` from 17 to 19 and a follow-up shown at age 18 or above. The matching visibility rule returned Verified.
 
-Both are reported limitations outside the holdout comparison. The study contract avoids both.
+### Issue 1. Independent rows and populated metadata block a proof
+
+Appending a `note` or `start` row separately produced Unsupported at `survey!A4`. Giving a disconnected optional integer a literal `constraint_message` or `appearance` of `minimal` separately produced Unsupported at `survey!G4`. Leaving the appearance column empty returned Verified. Investigate whether each feature affects legality or visibility before allowing projection under [S10–S11](../plan/SEMANTICS.md).
+
+### Issue 2. Required values in unconditional groups fail the presence check
+
+Moving only the required age into a group with blank relevance and leaving the follow-up outside returned Unsupported at `survey!D5`. The model requires lexical enclosure and reports a possibly inactive source. Check the complete ancestor chain under [X2](../plan/SEMANTICS.md) and keep the exclusion for a genuinely conditional source.
+
+These controls are outside the holdout and study totals. Neither issue was used to tune the engine.
