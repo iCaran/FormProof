@@ -1,7 +1,8 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
 import { filesUnder } from './files.mjs';
+import { report } from '../bench/report.mjs';
 
 const source = 'apps/web/src';
 const destination = process.argv[2] ?? 'apps/web/dist';
@@ -13,6 +14,9 @@ for (const path of files) {
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(path, target);
 }
+const stylesheet = join(destination, 'style.css');
+const css = await transform(readFileSync(stylesheet, 'utf8'), { loader: 'css', minify: true, target: 'es2022' });
+writeFileSync(stylesheet, css.code);
 await build({ entryPoints: [`${source}/main.ts`, `${source}/analysis.worker.ts`], outdir: destination,
   bundle: true, format: 'esm', minify: true, target: 'es2022' });
 const revision = process.env.GITHUB_SHA;
@@ -21,4 +25,5 @@ if (/^[0-9a-f]{40}$/.test(revision ?? '')) {
   const html = readFileSync(entry, 'utf8');
   writeFileSync(entry, html.replace('</head>', `  <meta name="formproof-revision" content="${revision}">\n</head>`));
 }
-console.log(`Web build: ${files.length + 2} asset(s)`);
+writeFileSync(join(destination, 'study.html'), report());
+console.log(`Web build: ${files.length + 3} asset(s)`);

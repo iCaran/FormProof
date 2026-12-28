@@ -1,0 +1,5 @@
+when room_preference = single then single_room_fee_ok must be visible
+when room_preference = shared then single_room_fee_ok must be hidden
+when year_of_study <= 2 and distance_km > 50 then priority_request must be visible
+when distance_km <= 50 then priority_request must be hidden
+when year_of_study >= 3 then priority_request must be hidden

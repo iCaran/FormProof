@@ -1,0 +1,6 @@
+when camp_type = overnight then guardian_consent must be visible
+when camp_type = day and child_age < 10 then guardian_consent must be visible
+when camp_type = day and child_age >= 10 then guardian_consent must be hidden
+when child_age >= 12 and swimming = confident then kayaking must be visible
+when child_age < 12 then kayaking must be hidden
+when swimming != confident then kayaking must be hidden

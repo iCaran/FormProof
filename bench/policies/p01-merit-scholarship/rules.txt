@@ -1,0 +1,6 @@
+when family_income <= 250000 then income_certificate must be visible
+when family_income > 250000 then income_certificate must be hidden
+when course_level = ug and marks_percent >= 85 then class_rank must be visible
+when course_level = pg and marks_percent >= 85 then class_rank must be visible
+when marks_percent < 85 then merit_section must be hidden
+when course_level = phd then merit_section must be hidden

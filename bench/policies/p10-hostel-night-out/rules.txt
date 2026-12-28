@@ -1,0 +1,6 @@
+when residence = hostel and age < 18 then local_guardian must be visible
+when age >= 18 then local_guardian must be hidden
+when residence = day_scholar then local_guardian must be hidden
+when residence = hostel and nights_out > 4 then destination must be visible
+when nights_out <= 4 then night_out_section must be hidden
+when residence = day_scholar then night_out_section must be hidden

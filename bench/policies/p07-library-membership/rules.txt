@@ -1,0 +1,5 @@
+when age < 14 then guardian_consent must be visible
+when age >= 14 then guardian_section must be hidden
+when age >= 14 and wants_ebooks = yes then ereader_type must be visible
+when wants_ebooks = no then ereader_type must be hidden
+when age < 14 then ereader_type must be hidden

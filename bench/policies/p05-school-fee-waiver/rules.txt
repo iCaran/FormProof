@@ -1,0 +1,6 @@
+when household_income < 180000 then income_proof must be visible
+when household_income >= 180000 then income_section must be hidden
+when household_income < 180000 and grade >= 9 then textbook_waiver must be visible
+when grade <= 8 then textbook_waiver must be hidden
+when siblings_enrolled >= 2 then sibling_grade must be visible
+when siblings_enrolled <= 1 then sibling_section must be hidden

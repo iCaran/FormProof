@@ -58,8 +58,32 @@ Timing summary: median 141.48 ms; mean 145.12 ms; range 115.40–186.87 ms. One 
 
 ## Holdout forms
 
-Pending the user's holdout workbooks and expected verdicts. No holdout run or comparison is included yet. Add each observed/expected pair here and give every mismatch a triage note; keep disagreements as findings and do not edit tests to match expectations.
+On 28 December 2026, **26 of 26 verdicts matched**. Claude drafted these five synthetic workbooks and their expectations after reading the engine code. Codex checked each expectation by hand against the survey, choices and completion constraints before the first run. This is a code-informed check. It does not measure generalization to a random sample.
 
-## Not run
+The private archive stayed outside Git. Its SHA-256 is `d6015ac976a7c57e8c6be0b9454b59ead8c84521649bfbddea88576c2837e2f7`. The runner's 26 triples matched the supplied table in order. At `08490a7` on the working branch, with unchanged CLI and core sources, run `npm run build:cli` in the checkout, then `node run-holdouts.mjs <repo-path>` from the extracted folder. Node 24.17.0 on Windows took 4.06 seconds for the entire runner including process startup. It printed `26/26 match` and exited 0. No engine tuning or expectation changes were made.
 
-No test suite or full gate was run; this task requested a CLI corpus measurement, and repository instructions say not to add or run tests unless requested.
+Each entry follows the supplied rule order. V means Verified, C means Counterexample, I means Inconclusive and U means Unsupported.
+
+| Form | Expected | Observed | Manual check before execution |
+| --- | --- | --- | --- |
+| H1 Transport | C V C V I | C V C V I | Both strict cutoffs exclude equality. A blank acknowledgment cannot match inequality and the sole code cannot either. |
+| H2 Camp | V C V V V C | V C V V V C | A day camper aged 14 misses the outer group. An overnight camper aged 13 sees the inner group and can answer the required tent question. |
+| H3 Library | C V V V V C | C V V V V C | The age test binds only to the public branch. Central excludes delivery even at 60. |
+| H4 Fees | U U U U | U U U U | Optional and conditional sources, a field comparison and a selection function fall outside the supported grammar or presence checks. |
+| H5 Scholarship | I V I C I | I V I C I | The offline slot has contradictory bounds. Online bypasses it. Age has no upper bound, but an online applicant aged 25 with score 75 witnesses failure. |
+
+Totals were 11 Verified, 7 Counterexample, 4 Inconclusive and 4 Unsupported. No mismatches require triage. H1.5 and H5.1 returned `no_matching_applicant`. H5.3 and H5.5 returned `incomplete_domain`. All four H4 reports listed the same five exclusions, including the multi-select row, so they do not isolate each cause. The 22/26 checks without Unsupported are rule-level observations and leave the historical U3 workbook metric unchanged.
+
+## Separate open issues
+
+Codex reproduced both issues in separate synthetic controls using the same CLI. The baseline had required integer `age` from 17 to 19 and a follow-up shown at age 18 or above. The matching visibility rule returned Verified.
+
+### Issue 1. Independent rows and populated metadata block a proof
+
+Appending a `note` or `start` row separately produced Unsupported at `survey!A4`. Giving a disconnected optional integer a literal `constraint_message` or `appearance` of `minimal` separately produced Unsupported at `survey!G4`. Leaving the appearance column empty returned Verified. Investigate whether each feature affects legality or visibility before allowing projection under [S10–S11](../plan/SEMANTICS.md).
+
+### Issue 2. Required values in unconditional groups fail the presence check
+
+Moving only the required age into a group with blank relevance and leaving the follow-up outside returned Unsupported at `survey!D5`. The model requires lexical enclosure and reports a possibly inactive source. Check the complete ancestor chain under [X2](../plan/SEMANTICS.md) and keep the exclusion for a genuinely conditional source.
+
+These controls are outside the holdout and study totals. Neither issue was used to tune the engine.
