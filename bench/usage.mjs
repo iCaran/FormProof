@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
 // Read the same account windows as /status. Never persist the full account response.
-export async function usage(cwd) {
-  const child = spawn('codex', ['app-server', '--disable', 'plugins', '--disable', 'apps'],
+export async function usage(cwd, { spawnProcess = spawn } = {}) {
+  const child = spawnProcess('codex', ['app-server', '--disable', 'plugins', '--disable', 'apps'],
     { cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const timer = setTimeout(() => child.kill(), 15000);
   child.stdin.on('error', () => {});

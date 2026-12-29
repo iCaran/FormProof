@@ -8,4 +8,6 @@ Use Node 24, npm 11 and Python 3.14.6. Run `npm ci`, `npm run build:cli`, then `
 
 The original collection used `node bench/run.mjs --pilot` and then `node bench/run.mjs`. These commands can spend Codex allowance for missing drafts. They use an authenticated Codex CLI with a fresh read-only temporary directory per cell. Only the CSV schema is placed there. The exact user prompt is the frozen policy file, a newline, then the output contract. The runner rejects changed inputs, rule references, leaked rules and generator tool calls. It disables shell, web, plugins and memory. A draft is never repaired or regenerated on a normal resume.
 
+Malformed CSV responses are retained in `failure.json` with their raw output. The runner counts the cell as a failure and resumes from that file without generating another draft.
+
 The seed is `Z1:20261228:` followed by the policy folder name. Sort by SHA-256 within each setting. Inspect `results/<config>/<policy>/` for the input hashes, raw response, workbook and numbered proofs. The extracted CSVs and prompt are local views. The committed [results.json](results/results.json) holds ordered verdicts, time, usage readings, diagnostics and detached choices. To rescore independently, copy the saved responses and metadata to a separate checkout of the same revision without the proof files and use offline mode there.

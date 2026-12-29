@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { root } from '../scripts/files.mjs';
 import { importWorkbook } from '../apps/web/src/xlsx.ts';
 import { collect, freeze, hash, inputs, read, save, sheets } from './collect.mjs';
+import { parseCsvResponse } from './csv.mjs';
 
 export const configs = [
   ['luna-high', 'gpt-6-luna', 'high'],
@@ -21,8 +22,7 @@ const cached = (path, work) => {
 };
 
 export function score(dir, raw, rules, engine, cli) {
-  const csv = JSON.parse(raw);
-  if (sheets.some(key => typeof csv[key] !== 'string')) throw Error('Missing CSV');
+  const csv = parseCsvResponse(raw);
   for (const key of sheets) writeFileSync(join(dir, key), csv[key]);
   const workbook = join(dir, 'form.xlsx');
   execFileSync(process.platform === 'win32' ? 'python' : 'python3',
@@ -65,23 +65,43 @@ export async function run(base, policies, generate, limit, cli = built) {
     const dir = join(base, config, id);
     mkdirSync(dir, { recursive: true });
     const file = join(dir, 'response.json');
+    const failed = join(dir, 'failure.json');
     const stamp = { config, model, effort, id, promptHash: hash(prompt), engine, freeze };
     const meta = cached(join(dir, 'meta.json'), () => stamp);
     if (JSON.stringify(meta) !== JSON.stringify(stamp)) throw Error('Study inputs changed');
     writeFileSync(join(dir, 'prompt.txt'), prompt);
-    console.log(rows.length + 1, config, id, existsSync(file) ? 'resume' : 'collect');
-    const { raw, ...usage } = existsSync(file) ? JSON.parse(read(file)) : await generate({ model, effort, prompt }, dir);
-    const proofs = score(dir, raw, rules, engine, cli);
-    const verdicts = proofs.map(p => p.verdict);
-    const workbook = new File([readFileSync(join(dir, 'form.xlsx'))], 'form.xlsx');
-    const notes = unusedChoices(await importWorkbook(workbook));
-    const issues = [...new Set(proofs.flatMap(p => (p.issues ?? []).map(i => i.source + ' — ' + i.feature)))];
-    rows.push({ ...stamp, ...usage, sha: proofs[0].workbook.sha256, verdicts, notes, issues });
+    console.log(rows.length + 1, config, id, existsSync(failed) || existsSync(file) ? 'resume' : 'collect');
+    let draft;
+    if (existsSync(failed)) draft = JSON.parse(read(failed));
+    else if (existsSync(file)) draft = JSON.parse(read(file));
+    else {
+      try { draft = await generate({ model, effort, prompt }, dir); }
+      catch (error) {
+        if (!existsSync(failed)) throw error;
+        draft = JSON.parse(read(failed));
+      }
+    }
+    const { raw, ...usage } = draft;
+    let failure = existsSync(failed) ? 'Malformed CSV' : null;
+    if (!failure) {
+      try { parseCsvResponse(raw); }
+      catch { failure = 'Malformed CSV'; }
+    }
+    if (failure) {
+      rows.push({ ...stamp, ...usage, failure, sha: null, verdicts: [], notes: [], issues: [] });
+    } else {
+      const proofs = score(dir, raw, rules, engine, cli);
+      const verdicts = proofs.map(p => p.verdict);
+      const workbook = new File([readFileSync(join(dir, 'form.xlsx'))], 'form.xlsx');
+      const notes = unusedChoices(await importWorkbook(workbook));
+      const issues = [...new Set(proofs.flatMap(p => (p.issues ?? []).map(i => i.source + ' — ' + i.feature)))];
+      rows.push({ ...stamp, ...usage, sha: proofs[0].workbook.sha256, verdicts, notes, issues });
+    }
     if (rows.length >= previous) {
       writeFileSync(summary + '.part', '[\n' + rows.map(r => JSON.stringify(r)).join(',\n') + '\n]\n');
       renameSync(summary + '.part', summary);
     }
-    console.log(usage.ms, 'ms', verdicts.join(' '));
+    console.log(usage.ms, 'ms', failure ?? rows.at(-1).verdicts.join(' '));
   }
   return rows;
 }
