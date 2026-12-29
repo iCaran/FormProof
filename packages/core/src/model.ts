@@ -129,6 +129,7 @@ export function buildModel(form: ImportedForm): FormModel {
         let feature: string | undefined;
         if (!value) feature = 'Missing, forward or cyclic reference';
         else if (!['integer', 'select_one'].includes(value.domain.kind)) feature = 'Unsupported value source';
+        else if (constant === '') continue;
         else if ((value.domain.kind === 'integer') !== (typeof constant === 'number')) feature = 'Operand type mismatch';
         else if (!self && (!value.required || value.relevant.tree?.kind !== 'true' || !encloses(value.parent, node))) {
           feature = 'Source may be empty or inactive';

@@ -19,11 +19,14 @@ const css = await transform(readFileSync(stylesheet, 'utf8'), { loader: 'css', m
 writeFileSync(stylesheet, css.code);
 await build({ entryPoints: [`${source}/main.ts`, `${source}/analysis.worker.ts`], outdir: destination,
   bundle: true, format: 'esm', minify: true, target: 'es2022' });
+const compactHtml = html => html.replace(/>\s+</gu, '><');
 const revision = process.env.GITHUB_SHA;
-if (/^[0-9a-f]{40}$/.test(revision ?? '')) {
-  const entry = join(destination, 'index.html');
-  const html = readFileSync(entry, 'utf8');
-  writeFileSync(entry, html.replace('</head>', `  <meta name="formproof-revision" content="${revision}">\n</head>`));
-}
-writeFileSync(join(destination, 'study.html'), report());
+const entry = join(destination, 'index.html');
+const html = readFileSync(entry, 'utf8');
+const index = /^[0-9a-f]{40}$/.test(revision ?? '')
+  ? html.replace('</head>', `  <meta name="formproof-revision" content="${revision}">\n</head>`)
+  : html;
+writeFileSync(entry, compactHtml(index));
+const rescored = JSON.parse(readFileSync('bench/results/after-parser-fix.json', 'utf8'));
+writeFileSync(join(destination, 'study.html'), compactHtml(report(undefined, rescored)));
 console.log(`Web build: ${files.length + 3} asset(s)`);

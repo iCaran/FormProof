@@ -58,5 +58,17 @@ for (const [index, [source, answers, xmlAnswers = answers]] of boundaries.entrie
   console.log(JSON.stringify({ boundary: index + 1, source, xmlAnswers, ...result }));
   assert.equal(typeof result.core, 'string', 'Boundary operand must be rejected');
 }
+for (const [field, answered] of [['age', 0], ['route', 'yes']]) {
+  for (const [answer, expected] of [[answered, [false, true]], [Empty, [true, false]], [Inactive, [false, false]]]) {
+    const xmlAnswers = answer === Inactive ? {} : { [field]: answer === Empty ? '' : answer };
+    for (const [index, operator] of ['=', '!='].entries()) {
+      const source = '${' + field + '} ' + operator + " ''";
+      const result = compare(source, { [field]: answer }, xmlAnswers);
+      assert.equal(result.odk, expected[index], source + ' with ' + String(answer));
+      assert.equal(result.core, result.odk, source + ' with ' + String(answer));
+    }
+  }
+}
+console.log('Blank guards: 12 comparisons agreed with ODK XPath');
 window.close();
 assert.deepEqual(disagreements, [], 'Admitted expressions must agree with ODK');

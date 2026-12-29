@@ -5,6 +5,7 @@ import { inspect, isDeepStrictEqual } from 'node:util';
 import fc from 'fast-check';
 import { buildModel, evaluateApplicant, evaluateReplayApplicant, matchesRule, replayCandidate, verifyRule }
   from '../../packages/core/src/index.mjs';
+import { verdicts } from '../acceptance-draft/fixtures.mjs';
 import { mutationMode, sampleSize } from '../fixtures/mutation-sample.mjs';
 
 const ageRow = ['integer', 'age', 'Age', '', 'yes', '. >= 17 and . <= 19'];
@@ -48,6 +49,38 @@ function disagreements(cases) {
   }
   assert.ok(!failures.length, `${failures.length} disagreements recorded in evidence/failures.md`);
 }
+
+test('blank guards distinguish answered, visible blank and never-shown integer and select questions', async () => {
+  const fields = ['amount', 'route'];
+  const targets = fields.flatMap(field => ['blank', 'answered'].map((state, index) =>
+    ['integer', field + '_' + state, state, '${' + field + '} ' + ['=', '!='][index] + " ''"]));
+  const model = buildModel(fixture(
+    ageRow, showOuter, ['integer', 'amount', 'Amount', '', 'no', ". >= 0 and . <= 2 and . != ''"],
+    ['select_one yn', 'route', 'Route', '', 'no', ". != ''"], end, ...targets,
+  ));
+  const cases = [
+    { input: { age: 18, amount: 0, route: 'yes' }, blank: false, answered: true },
+    { input: { age: 18 }, blank: true, answered: false },
+    { input: { age: 17 }, blank: false, answered: false },
+  ];
+  for (const { input, blank, answered } of cases) {
+    const supplied = new Map(Object.entries(input));
+    for (const evaluate of [evaluateApplicant, evaluateReplayApplicant]) {
+      const applicant = evaluate(model, supplied);
+      assert.ok(applicant, evaluate.name);
+      for (const field of fields) {
+        assert.equal(applicant.visibility.get(field + '_blank'), blank, field);
+        assert.equal(applicant.visibility.get(field + '_answered'), answered, field);
+      }
+    }
+  }
+  const proof = await verifyRule(model, { ...rule, operator: '=', target: 'amount_blank' });
+  assert.equal(proof.verdict, verdicts.counterexample);
+  const { answers, observedVisible, expectedVisible } = proof.counterexample;
+  assert.ok(Number.isInteger(answers.amount));
+  assert.equal(observedVisible, !Object.hasOwn(answers, 'amount'));
+  assert.equal(expectedVisible, rule.visible);
+});
 
 test('replay and primary agree on SEMANTICS.md form examples', () => {
   disagreements([
