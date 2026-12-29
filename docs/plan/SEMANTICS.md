@@ -78,6 +78,6 @@ These checks concern the pinned ODK Web Forms engine 1.2.0. Expanding compatibil
 | ID | What to compare |
 | --- | --- |
 | X1 | Run the seeded 200 expression cases, preserving empty versus absent nodes and original lexical values. Record results or errors per case. |
-| X2 | Exercise all six integer comparisons with optional age blank, zero, and negative one. Exercise both select equality operators with a blank choice. Toggle a parent off and on and inspect stored and submitted values. Comparisons on possibly blank or hidden sources stay excluded unless presence is proved. Answer history is outside FP-1. |
+| X2 | Exercise all six integer comparisons with optional age blank, zero, and negative one. Exercise both select equality operators with a blank choice. Toggle a parent off and on and inspect stored and submitted values. The syntax matrix covers comparisons to the empty string. Other comparisons on possibly blank or hidden sources stay excluded unless presence is proved. Answer history is outside FP-1. |
 | X3 | Compare hidden, visible blank, visible invalid, and visible valid states on a nested required constrained question. Include an optional blank constrained control. |
 | X4 | Compare integer acceptance, readback, and adjacent literals around signed 32-bit and JavaScript exact-integer limits. Include leading zeros and signed zero. Use the conservative bounds in the syntax matrix. |

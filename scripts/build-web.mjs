@@ -25,5 +25,6 @@ if (/^[0-9a-f]{40}$/.test(revision ?? '')) {
   const html = readFileSync(entry, 'utf8');
   writeFileSync(entry, html.replace('</head>', `  <meta name="formproof-revision" content="${revision}">\n</head>`));
 }
-writeFileSync(join(destination, 'study.html'), report());
+const rescored = JSON.parse(readFileSync('bench/results/after-parser-fix.json', 'utf8'));
+writeFileSync(join(destination, 'study.html'), report(undefined, rescored));
 console.log(`Web build: ${files.length + 3} asset(s)`);

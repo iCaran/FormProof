@@ -11,10 +11,12 @@ import { configs } from '../../bench/run.mjs';
 import { report } from '../../bench/report.mjs';
 
 const rows = JSON.parse(read('bench/results/results.json'));
+const rescored = JSON.parse(read('bench/results/after-parser-fix.json'));
 test('the study reconciles every rule with its frozen draft and saved CLI evidence', () => {
   const policies = inputs();
   assert.deepEqual(rows.map(r => [r.config, r.id]), configs.flatMap(([key]) => policies.map(p => [key, p.id])));
   assert.throws(() => report([...rows, rows[0]]), /Invalid study cell/u);
+  assert.throws(() => report(rows, rescored.slice(1)), /Invalid re-proof results/u);
   assert.throws(() => report([{ ...rows[0], verdicts: [] }]), /Invalid study cell/u);
   const hostile = report([{ ...rows[0], notes: ['<img src=x>'] }]);
   assert.ok(hostile.includes('&lt;img src=x&gt;') && !hostile.includes('<img'));
@@ -49,7 +51,21 @@ test('Study links work offline and show the draft counts on desktop and mobile',
   await page.getByRole('link', { name: 'AI forms study' }).click();
   const full = rows.filter(r => r.verdicts.every(v => v === 'Verified')).length;
   assert.equal(await page.locator('h1').innerText(), full + ' of ' + rows.length + ' forms passed every visibility rule');
-  assert.equal(await page.locator('tbody td').count(), rows.length);
+  assert.equal(await page.locator('table').first().locator('tbody td').count(), rows.length);
+  const after = page.getByRole('region', { name: 'After the parser fix' });
+  const checks = rescored.flatMap(row => row.verdicts);
+  for (const verdict of ['Verified', 'Counterexample', 'Inconclusive', 'Unsupported']) {
+    const total = checks.filter(value => value === verdict).length;
+    assert.ok(await after.getByText(total + ' ' + verdict, { exact: true }).isVisible());
+  }
+  for (const [index, [config]] of configs.entries()) {
+    const drafts = rescored.filter(row => row.config === config);
+    const statuses = drafts.flatMap(row => row.verdicts);
+    const passed = drafts.filter(row => row.verdicts.every(verdict => verdict === 'Verified')).length;
+    const verified = statuses.filter(verdict => verdict === 'Verified').length;
+    const cells = after.locator('tbody tr').nth(index).getByRole('cell');
+    assert.deepEqual(await cells.allTextContents(), [passed + ' / ' + drafts.length, verified + ' / ' + statuses.length]);
+  }
   mkdirSync('evidence/receipts/browser', { recursive: true });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 850 });

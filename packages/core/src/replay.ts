@@ -11,6 +11,11 @@ const integer = (value: Value): value is number =>
   typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= maxInteger;
 
 function compare(value: Answer | undefined, operator: Comparison['operator'], constant: Value): boolean | null {
+  if (constant === '' && (operator === '=' || operator === '!=')) {
+    if (value === Inactive) return false;
+    if (value === Empty) return operator === '=';
+    if (typeof value === 'number' && integer(value)) return operator === '!=';
+  }
   const numeric = typeof value === 'number' && integer(value) && integer(constant);
   const choice = typeof value === 'string' && typeof constant === 'string';
   if (!numeric && !choice) return null;
@@ -140,7 +145,7 @@ export function replayCandidate(model: FormModel, rule: ConfirmedRule, supplied:
   }
 
   const matches = ({ field, operator, value }: RuleCondition) => applicant.visibility.get(field) === true &&
-    compare(applicant.answers.get(field), operator, value) === true;
+    value !== '' && compare(applicant.answers.get(field), operator, value) === true;
   const visible = applicant.visibility.get(rule.target);
   const answers = Object.fromEntries([...applicant.answers].filter((entry): entry is [string, Value] =>
     typeof entry[1] === 'number' || typeof entry[1] === 'string'));

@@ -35,3 +35,16 @@ The [five holdouts](../docs/results/corpus-run.md#holdout-forms) were **Claude-d
 The [full gate](receipts/Z1.json) passed 103 tests at `c230592`. The verification copy retained pre-existing local test work and excluded the unrelated nested checkout that blocks linting. Stryker reused all 2,122 cached mutation results and reported 88.22%.
 
 The [earlier public corpus](../docs/results/corpus-run.md) recorded one Verified and twelve Unsupported whole-workbook checks. The [research notes](../docs/understand/user-research.md) track interview evidence separately.
+
+## After the parser fix
+
+FormProof re-proved the 30 saved drafts and 171 visibility rules offline. Each workbook matched its first-pass hash. All six merit scholarship checks for Sol Medium and all five library renewal checks for Sol High moved from Unsupported to Verified.
+
+| Setting | Forms with all checks Verified | Verified checks | Counterexample | Inconclusive | Unsupported |
+| --- | --- | --- | --- | --- | --- |
+| Luna High | 10 / 10 | 57 / 57 | 0 | 0 | 0 |
+| Sol Medium | 10 / 10 | 57 / 57 | 0 | 0 | 0 |
+| Sol High | 10 / 10 | 57 / 57 | 0 | 0 | 0 |
+| Total | 30 / 30 | 171 / 171 | 0 | 0 | 0 |
+
+The [re-proof results](../bench/results/after-parser-fix.json) list the verdicts in the original rule order. The separate choice-list finding still applies.

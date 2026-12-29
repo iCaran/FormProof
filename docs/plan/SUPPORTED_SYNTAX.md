@@ -27,11 +27,21 @@ Use `=`, `!=`, `<`, `<=`, `>`, and `>=` to compare an integer to an unquoted int
 
 For a single-select answer use `=` or `!=` with a code in single or double quotes. Names, codes, and expression keywords are case-sensitive. In a workbook cell, a quoted code can be absent from the offered list and simply never match. In a visibility policy, use an offered code.
 
+Use `=` or `!=` with `''` or `""` to check whether an integer or single-select question is blank. This also works when the source is optional or never shown.
+
+| Source in a fresh assignment | `${name} = ''` | `${name} != ''` |
+| --- | --- | --- |
+| Answered, including integer zero | False | True |
+| Visible and unanswered (present empty node) | True | False |
+| Never shown (absent node) | False | False |
+
+These workbook comparisons follow the tested `@getodk/xpath` 1.1.0 behavior. Answer history is outside FP-1.
+
 Combine comparisons with `and`, `or`, and `not(...)`. The parser groups `and` more tightly than `or`. Parentheses let you choose the grouping. Both branches must use supported logic even if one alone determines the answer.
 
 ### Reading other answers
 
-Use `${name}` to read an earlier question that FormProof can prove is visible and answered whenever the expression runs. A required, always-visible question is the simplest way to meet that condition. A possibly blank or hidden source can make the check **Unsupported**. In a question's own constraint, dot and a reference to its own name both read its answer. Dot applies only in question constraints. Forward or cyclic dependencies, absolute paths, comparisons between two fields, and bare references are outside the grammar.
+Use `${name}` to read an earlier question. Ordinary comparisons require FormProof to establish that the source is visible and answered whenever the expression runs. A required, always-visible question is the simplest way to meet that condition. A possibly blank or hidden source can make the check **Unsupported**. In a question's own constraint, dot and a reference to its own name both read its answer. Dot applies only in question constraints. Forward or cyclic dependencies, absolute paths, comparisons between two fields, and bare references are outside the grammar.
 
 ## Write a visibility policy
 
@@ -48,7 +58,7 @@ predicate  = "(", expr, ")" | "not", "(", expr, ")" | comparison ;
 comparison = source, operator, constant ;
 source     = "${", name, "}" | "." ;
 operator   = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
-constant   = integer | "'", code, "'" | '"', code, '"' ;
+constant   = integer | "'", [ code ], "'" | '"', [ code ], '"' ;
 ```
 
 ## Compatibility regression manifest

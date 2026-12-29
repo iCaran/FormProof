@@ -18,6 +18,7 @@ export function parseRule(text: string): ConfirmedRule {
     const value = /^[A-Za-z_][A-Za-z_0-9]*$/u.test(literal) ? "'" + literal + "'" : literal;
     const condition = parseExpression(`${reference} ${operator} ${value}`);
     if (condition.kind !== 'compare' || condition.source === null) throw new SyntaxError('Expected a field comparison');
+    if (condition.constant === '') throw new SyntaxError('Expected a nonempty policy operand');
     conditions.push({ field: condition.source, operator: condition.operator, value: condition.constant });
   }
   const [first, ...and] = conditions;

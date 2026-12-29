@@ -9,7 +9,30 @@ const count = (row, kind) => row.verdicts.filter(v => v === kind).length;
 const passes = row => row.verdicts.every(v => v === 'Verified');
 const escape = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-export function report(rows = JSON.parse(read(join(root, 'bench/results/results.json')))) {
+function afterParserFix(firstPass, rescored) {
+  if (rescored.length !== firstPass.length || rescored.some(({ config, id, sha, verdicts }, index) => {
+    const original = firstPass[index];
+    return config !== original.config || id !== original.id || sha !== original.sha ||
+      verdicts.length !== original.verdicts.length || verdicts.some(verdict => !kinds.includes(verdict));
+  })) throw Error('Invalid re-proof results');
+
+  const checks = rescored.flatMap(row => row.verdicts);
+  const settings = configs.map(([key], index) => {
+    const group = rescored.filter(row => row.config === key);
+    const verified = group.reduce((sum, row) => sum + count(row, 'Verified'), 0);
+    const total = group.reduce((sum, row) => sum + row.verdicts.length, 0);
+    return `<tr><th scope="row">${names[index]}</th><td>${group.filter(passes).length} / ${group.length}</td>
+      <td>${verified} / ${total}</td></tr>`;
+  });
+  return `<section class="panel" aria-labelledby="parser-fix-heading">
+    <h2 id="parser-fix-heading">After the parser fix</h2>
+    <p>FormProof rechecked the same saved workbooks and visibility rules offline.</p>
+    <div class="totals">${kinds.map(k => `<span>${checks.filter(v => v === k).length} ${k}</span>`).join('')}</div>
+    <table><thead><tr><th scope="col">Setting</th><th scope="col">Forms passed</th><th scope="col">Checks verified</th></tr></thead>
+    <tbody>${settings.join('')}</tbody></table></section>`;
+}
+
+export function report(rows = JSON.parse(read(join(root, 'bench/results/results.json'))), rescored) {
   const policies = inputs().sort((a, b) => a.id.localeCompare(b.id));
   const cells = new Map();
   for (const row of rows) {
@@ -64,6 +87,7 @@ export function report(rows = JSON.parse(read(join(root, 'bench/results/results.
     <table><thead><tr><th scope="col">Policy</th>${names.map(n => '<th scope="col">' + n + '</th>').join('')}</tr></thead>
     <tbody>${grid.join('')}</tbody></table></section>
     ${findings.length ? '<section class="panel"><h2>Choice and syntax findings</h2><ul>' + findings.join('') + '</ul><p>Unused choices can go undetected by visibility rules. An unsupported expression prevents a proof.</p></section>' : ''}
+    ${rescored ? afterParserFix(rows, rescored) : ''}
     <footer>Each fraction counts Verified rules out of all checks for that draft. Unsupported and Inconclusive leave the policy unresolved.
     This small sample tests visibility logic and cannot establish a model ranking.</footer></main></body></html>`;
 }

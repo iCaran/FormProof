@@ -85,7 +85,7 @@ export function parseExpression(source: string, context: 'relevance' | 'constrai
     const quoted = literal.startsWith("'") || literal.startsWith('"');
     const constant = quoted ? literal.slice(1, -1) : Number(literal);
     if (typeof constant === 'string') {
-      if (!code(constant)) fail('Expected a choice code');
+      if (constant !== '' && !code(constant)) fail('Expected a choice code');
       if (operator !== '=' && operator !== '!=') fail('Choice codes require "=" or "!="');
     } else if (!integer.test(literal)) {
       fail('Expected a canonical integer within the FP-1 range');
@@ -162,6 +162,14 @@ export function evaluateExpression(
       const answer = source === null ? current : answers.get(source);
       const label = source ?? '.';
       if (answer === undefined) throw new RangeError(`Unbound question ${label}`);
+      if (constant === '' && (operator === '=' || operator === '!=')) {
+        // A missing XPath node matches neither equality operator.
+        if (answer === Inactive) return false;
+        if (answer === Empty) return operator === '=';
+        if (typeof answer === 'number' && Number.isInteger(answer) && Math.abs(answer) <= maxInteger) {
+          return operator === '!=';
+        }
+      }
       if (typeof answer === 'symbol') throw new RangeError(`Answer for ${label} is ${answer.description}`);
       if (typeof answer === 'string' && typeof constant === 'string' && code(answer) &&
           (operator === '=' || operator === '!=')) {

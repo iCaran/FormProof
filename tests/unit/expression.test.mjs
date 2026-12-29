@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  Empty, ExpressionSyntaxError, Inactive, Unassigned, evaluateExpression, parseExpression, printExpression,
+  Empty, ExpressionSyntaxError, Inactive, Unassigned, evaluateExpression, isChoiceCode, parseExpression, parseRule, printExpression,
 } from '../../packages/core/src/index.mjs';
 
 test('precedence, multiline whitespace, grouping, negation and dot compose', () => {
@@ -16,12 +16,24 @@ test('precedence, multiline whitespace, grouping, negation and dot compose', () 
   assert.deepEqual(parseExpression(printExpression(rightGrouped)), rightGrouped);
 });
 
+test('blank literals round-trip in workbook expressions and never become choice codes', () => {
+  for (const operator of ['=', '!=']) {
+    const expression = parseExpression('. ' + operator + ' ""', 'constraint');
+    assert.deepEqual(parseExpression(printExpression(expression), 'constraint'), expression);
+    assert.throws(() => evaluateExpression(expression, new Map(), Unassigned), /unassigned/);
+    assert.throws(() => evaluateExpression(parseExpression("${missing} " + operator + " ''"), new Map()), /Unbound/);
+    assert.throws(() => parseRule("when route " + operator + " '' then followup must be visible"), SyntaxError);
+  }
+  assert.ok(!isChoiceCode(''));
+});
+
 test('invalid source, operand, placement and trailing syntax carry exact spans', () => {
   for (const [source, token] of [
     ['. = 3', '.'], ['${bad-name} = 3', '${bad-name}'], [' ( ${age} = 3 ', ''],
     ['${age} = 01', '01'], ['${age} = -0', '-0'], ['${age} = 2e3', '2e3'],
     ['${age} = 3.0', '3.0'], ['${age} = +2', '+'], ['${age} = 1000000000', '1000000000'],
     ['${age} = ${x}', '${x}'], ["${route} < 'no'", "'no'"], ["${route} = 'Infinity'", "'Infinity'"],
+    ["${age} < ''", "''"], ["${route} != ' '", "' '"],
     ['${age} = 3 trailing @', 'trailing'], ['not ${age} = 3', '${age}'],
   ]) {
     const start = token ? source.lastIndexOf(token) : source.length;
