@@ -24,7 +24,7 @@ function afterParserFix(firstPass, rescored) {
     return `<td>${checks.filter(verdict => verdict === 'Verified').length} / ${checks.length}</td>`;
   }).join('');
   return `<section class="panel" aria-label="After the parser fix"><h2>After the parser fix</h2>
-    <table><thead><tr><th scope="col">Setting</th>${settingHeaders}</tr></thead>
+    <table><thead><tr><th scope="col">Result</th>${settingHeaders}</tr></thead>
     <tbody><tr><th scope="row">Forms passed</th>${forms}</tr>
     <tr><th scope="row">Checks verified</th>${rules}</tr></tbody></table></section>`;
 }
@@ -85,6 +85,6 @@ export function report(rows = JSON.parse(read(join(root, 'bench/results/results.
     <tbody>${grid.join('')}</tbody></table></section>
     ${findings.length ? '<section class="panel"><h2>Choice and syntax findings</h2><ul>' + findings.join('') + '</ul><p>Unused choices can go undetected by visibility rules. An unsupported expression prevents a proof.</p></section>' : ''}
     ${rescored ? afterParserFix(rows, rescored) : ''}
-    <footer>Each fraction counts Verified rules out of all checks for that draft. Unsupported and Inconclusive leave the policy unresolved.
+    <footer>A form passes when every visibility check is Verified. Unsupported and Inconclusive leave the policy unresolved.
     This small sample tests visibility logic and cannot establish a model ranking.</footer></main></body></html>`;
 }
