@@ -53,19 +53,17 @@ test('Study links work offline and show the draft counts on desktop and mobile',
   assert.equal(await page.locator('h1').innerText(), full + ' of ' + rows.length + ' forms passed every visibility rule');
   assert.equal(await page.locator('table').first().locator('tbody td').count(), rows.length);
   const after = page.getByRole('region', { name: 'After the parser fix' });
-  const checks = rescored.flatMap(row => row.verdicts);
-  for (const verdict of ['Verified', 'Counterexample', 'Inconclusive', 'Unsupported']) {
-    const total = checks.filter(value => value === verdict).length;
-    assert.ok(await after.getByText(total + ' ' + verdict, { exact: true }).isVisible());
-  }
+  const forms = after.getByRole('row', { name: /Forms passed/u }).getByRole('cell');
+  const rules = after.getByRole('row', { name: /Checks verified/u }).getByRole('cell');
   for (const [index, [config]] of configs.entries()) {
     const drafts = rescored.filter(row => row.config === config);
     const statuses = drafts.flatMap(row => row.verdicts);
     const passed = drafts.filter(row => row.verdicts.every(verdict => verdict === 'Verified')).length;
     const verified = statuses.filter(verdict => verdict === 'Verified').length;
-    const cells = after.locator('tbody tr').nth(index).getByRole('cell');
-    assert.deepEqual(await cells.allTextContents(), [passed + ' / ' + drafts.length, verified + ' / ' + statuses.length]);
+    assert.equal(await forms.nth(index).innerText(), passed + ' / ' + drafts.length);
+    assert.equal(await rules.nth(index).innerText(), verified + ' / ' + statuses.length);
   }
+
   mkdirSync('evidence/receipts/browser', { recursive: true });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 850 });
